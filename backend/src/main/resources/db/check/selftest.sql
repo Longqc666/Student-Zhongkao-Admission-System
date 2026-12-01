@@ -25,7 +25,8 @@ VALUES (2026, @s1, 1, 'SELF_ENROLL', 5, 600),
 SET @p1 = (SELECT id FROM plan WHERE year = 2026 AND school_id = @s1 AND batch = 1);
 SET @p3 = (SELECT id FROM plan WHERE year = 2026 AND school_id = @s1 AND batch = 3);
 
-INSERT INTO admission_run (year, mode, status) VALUES (2026, 'FULL', 'FINISHED');
+INSERT INTO admission_run (year, mode, status, l_min, g1, delta, score_max)
+VALUES (2026, 'FULL', 'FINISHED', 600, 720, 40, 810);
 SET @run = LAST_INSERT_ID();
 
 -- 违规 1（C7）：第一批余额 5 未结转

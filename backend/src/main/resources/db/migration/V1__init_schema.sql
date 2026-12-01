@@ -14,7 +14,9 @@
 SET NAMES utf8mb4;
 
 -- -----------------------------------------------------------------------------
--- 1. rule_param 年度录取规则参数（梯度线、控制线、总分上限）
+-- 1. rule_param 年度录取规则默认参数（新建运行表单的默认值 / 联调样例）
+--    注意：这不是运行参数的权威来源。每次运行实际的 L / G1 / Δ / 总分上限
+--    落在 admission_run 的四个同名列上（DB-01 §1 输入与运行分离）。
 -- -----------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS rule_param (
     year          SMALLINT UNSIGNED NOT NULL COMMENT '录取年度',
@@ -141,8 +143,10 @@ CREATE TABLE IF NOT EXISTS qualification (
 -- -----------------------------------------------------------------------------
 -- 6. choice 志愿
 --    uk_choice：同一考生同一批次志愿序号不重复（V-04 / DEC-06）
+--    uk_choice_school：同批次不重复填同一高中（REV-DB-01 §4.4 双唯一）
 --    chk_choice_seq：批次志愿上限 1 / 3 / 6 / 6
---    resolved_plan_id：导入时解析出的计划（第二批必须解析到子计划），投档直接使用
+--    只存 target_school_id，不存解析后的 plan_id：子计划解析在投档运行时进行，
+--    解析结果不落库（DEC-D2-02 / Q6，2026-12-01 华杰在 PR #52 定稿）
 -- -----------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS choice (
     id               BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
@@ -151,16 +155,13 @@ CREATE TABLE IF NOT EXISTS choice (
     batch            TINYINT UNSIGNED NOT NULL,
     seq              TINYINT UNSIGNED NOT NULL COMMENT '志愿序号，从 1 连续不重复',
     target_school_id BIGINT UNSIGNED NOT NULL COMMENT '目标高中（导入原始输入）',
-    resolved_plan_id BIGINT UNSIGNED NULL COMMENT '解析后的计划；第二批为子计划',
     created_at       DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (id),
     UNIQUE KEY uk_choice (year, student_id, batch, seq),
     UNIQUE KEY uk_choice_school (year, student_id, batch, target_school_id),
     KEY idx_choice_target (year, batch, target_school_id),
-    KEY idx_choice_plan (resolved_plan_id),
     CONSTRAINT fk_choice_student FOREIGN KEY (student_id)       REFERENCES student (id),
     CONSTRAINT fk_choice_school  FOREIGN KEY (target_school_id) REFERENCES school (id),
-    CONSTRAINT fk_choice_plan    FOREIGN KEY (resolved_plan_id) REFERENCES plan (id),
     CONSTRAINT chk_choice_seq CHECK (
         (batch = 1 AND seq BETWEEN 1 AND 1) OR
         (batch = 2 AND seq BETWEEN 1 AND 3) OR
@@ -172,6 +173,8 @@ CREATE TABLE IF NOT EXISTS choice (
 -- -----------------------------------------------------------------------------
 -- 7. admission_run 投档运行（一次运行 = 一份独立快照）
 --    data_version：输入数据的 SHA-256，用于可重复运行与幂等判定（RD-08）
+--    运行参数：L / G1 / Δ / 总分上限在 POST /runs 时传入并落本表（DB-01 §1
+--    「输入与运行分离」，2026-12-01 华杰在 PR #52 定稿）；rule_param 仅作默认模板
 -- -----------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS admission_run (
     id          BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
@@ -180,13 +183,18 @@ CREATE TABLE IF NOT EXISTS admission_run (
     batch       TINYINT UNSIGNED NULL COMMENT 'BATCH 模式下执行的批次',
     status      ENUM('RUNNING', 'FINISHED', 'FAILED') NOT NULL DEFAULT 'RUNNING',
     data_version VARCHAR(64) NULL COMMENT '输入快照哈希（SHA-256）',
-    params_json JSON NULL COMMENT '运行参数（梯度、Δ 等快照）',
+    l_min       SMALLINT UNSIGNED NOT NULL COMMENT '本次运行使用的最低控制线 L',
+    g1          SMALLINT UNSIGNED NOT NULL COMMENT '本次运行使用的第一梯度线 G1',
+    delta       SMALLINT UNSIGNED NOT NULL COMMENT '本次运行使用的梯度间隔 Δ',
+    score_max   SMALLINT UNSIGNED NOT NULL COMMENT '本次运行使用的总分上限',
+    params_json JSON NULL COMMENT '其它预留扩展参数（可为空）',
     started_at  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     finished_at DATETIME NULL,
     PRIMARY KEY (id),
     KEY idx_run_year (year, status),
     CONSTRAINT chk_run_mode   CHECK (mode IN ('FULL', 'BATCH')),
-    CONSTRAINT chk_run_batch  CHECK (mode = 'FULL' OR batch BETWEEN 1 AND 4)
+    CONSTRAINT chk_run_batch  CHECK (mode = 'FULL' OR batch BETWEEN 1 AND 4),
+    CONSTRAINT chk_run_params CHECK (g1 >= l_min AND delta > 0 AND score_max >= g1)
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci
   COMMENT = '投档运行（快照）';
 
