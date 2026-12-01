@@ -5,10 +5,18 @@
 -- 依据：docs/数据库设计.md、任务书第四章、需求清单 D-01 ~ D-05 / V-01 ~ V-08
 -- 约定：utf8mb4 / utf8mb4_0900_ai_ci；InnoDB；主键 BIGINT UNSIGNED 自增
 -- 说明：业务编号（school_no / student_no）用于 CSV 跨表关联，内部关联一律用 id
+-- 隔离：主数据表（school / student / plan / qualification / choice）均带
+--       data_version，唯一键以它打头。同一年度允许并存多套数据版本（不同
+--       data_version 的考生编号可重叠），一次导入 = 一个 data_version；
+--       同一 data_version 内所有行的 year 必须一致（导入校验）。
+--       运行（admission_run）通过 data_version 指向自己使用的那套主数据。
 -- 修订：R1（2026-12-01）按 docs/表结构与接口评审清单.md（REV-DB-01）补齐——
 --       admission_log 投档/跳过日志（3.8）、generator_config 生成配置（3.12）、
 --       choice 同批同校唯一（4.4）、admission_result.order_no 投档顺序（4.5）、
 --       plan 批次与子计划对应 CHECK（4.3）
+-- 修订：R2（2026-12-01）主数据表引入 data_version 隔离维度，支持同年度多套
+--       数据并存（滑档案例「仅改志愿重跑对照」需要）；admission_run.data_version
+--       改 NOT NULL 并加索引。
 -- =============================================================================
 
 SET NAMES utf8mb4;
@@ -38,6 +46,7 @@ CREATE TABLE IF NOT EXISTS rule_param (
 CREATE TABLE IF NOT EXISTS school (
     id            BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
     school_no     VARCHAR(16)     NOT NULL COMMENT '业务编号（CSV 关联键）',
+    data_version  VARCHAR(64)     NOT NULL COMMENT '输入数据版本（五表 SHA-256）：多版本并存时的隔离维度',
     name          VARCHAR(64)     NOT NULL COMMENT '学校名称',
     school_type   ENUM('JUNIOR','SENIOR') NOT NULL COMMENT 'JUNIOR=初中，SENIOR=高中',
     has_batch1    TINYINT(1)      NOT NULL DEFAULT 0 COMMENT '是否有第一批（自主招生）计划',
@@ -46,7 +55,7 @@ CREATE TABLE IF NOT EXISTS school (
     has_batch4    TINYINT(1)      NOT NULL DEFAULT 0 COMMENT '是否第四批招生高中',
     created_at    DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (id),
-    UNIQUE KEY uk_school_no (school_no),
+    UNIQUE KEY uk_school_no (data_version, school_no),
     KEY idx_school_type (school_type),
     CONSTRAINT chk_school_batch1  CHECK (has_batch1 IN (0, 1)),
     CONSTRAINT chk_school_batch2  CHECK (has_batch2 IN (0, 1)),
@@ -67,15 +76,16 @@ CREATE TABLE IF NOT EXISTS student (
     id               BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
     student_no       VARCHAR(16)     NOT NULL COMMENT '考生编号（CSV 关联键）',
     name             VARCHAR(32)     NOT NULL COMMENT '虚构姓名',
-    year             SMALLINT UNSIGNED NOT NULL COMMENT '录取年度',
+    year             SMALLINT UNSIGNED NOT NULL COMMENT '录取年度（同一 data_version 内必须一致）',
+    data_version     VARCHAR(64)     NOT NULL COMMENT '输入数据版本（五表 SHA-256）：多版本并存时的隔离维度',
     junior_school_id BIGINT UNSIGNED NOT NULL COMMENT '所属初中',
     total_score      SMALLINT UNSIGNED NOT NULL COMMENT '中考总分',
     tie_seq          INT UNSIGNED    NOT NULL COMMENT '同分序号：越小越优先，同一总分内唯一',
     created_at       DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (id),
-    UNIQUE KEY uk_student_no  (year, student_no),
-    UNIQUE KEY uk_student_tie (year, total_score, tie_seq),
-    KEY idx_student_score (year, total_score DESC, tie_seq ASC),
+    UNIQUE KEY uk_student_no  (data_version, student_no),
+    UNIQUE KEY uk_student_tie (data_version, total_score, tie_seq),
+    KEY idx_student_score (data_version, total_score DESC, tie_seq ASC),
     KEY idx_student_junior (junior_school_id),
     CONSTRAINT fk_student_junior FOREIGN KEY (junior_school_id) REFERENCES school (id),
     CONSTRAINT chk_student_tie_seq CHECK (tie_seq > 0)
@@ -91,6 +101,7 @@ CREATE TABLE IF NOT EXISTS student (
 CREATE TABLE IF NOT EXISTS plan (
     id               BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
     year             SMALLINT UNSIGNED NOT NULL,
+    data_version     VARCHAR(64)     NOT NULL COMMENT '输入数据版本（隔离维度）',
     school_id        BIGINT UNSIGNED NOT NULL,
     batch            TINYINT UNSIGNED NOT NULL COMMENT '批次 1~4',
     category         ENUM('SELF_ENROLL', 'QUOTA', 'UNIFIED') NOT NULL
@@ -101,8 +112,8 @@ CREATE TABLE IF NOT EXISTS plan (
     junior_key       BIGINT UNSIGNED GENERATED ALWAYS AS (IFNULL(junior_school_id, 0)) STORED,
     created_at       DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (id),
-    UNIQUE KEY uk_plan (year, school_id, batch, category, junior_key),
-    KEY idx_plan_batch (year, batch, school_id),
+    UNIQUE KEY uk_plan (data_version, school_id, batch, category, junior_key),
+    KEY idx_plan_batch (data_version, batch, school_id),
     KEY idx_plan_junior (junior_school_id),
     CONSTRAINT fk_plan_school FOREIGN KEY (school_id) REFERENCES school (id),
     CONSTRAINT fk_plan_junior FOREIGN KEY (junior_school_id) REFERENCES school (id),
@@ -126,13 +137,14 @@ CREATE TABLE IF NOT EXISTS plan (
 CREATE TABLE IF NOT EXISTS qualification (
     id          BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
     year        SMALLINT UNSIGNED NOT NULL,
+    data_version VARCHAR(64)    NOT NULL COMMENT '输入数据版本（隔离维度）',
     school_id   BIGINT UNSIGNED NOT NULL COMMENT '具备自主招生资格的高中',
     student_id  BIGINT UNSIGNED NOT NULL,
     exam_rank   INT UNSIGNED    NOT NULL COMMENT '校内考核排名，越小越优先',
     created_at  DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (id),
-    UNIQUE KEY uk_qual_student (year, school_id, student_id),
-    UNIQUE KEY uk_qual_rank    (year, school_id, exam_rank),
+    UNIQUE KEY uk_qual_student (data_version, school_id, student_id),
+    UNIQUE KEY uk_qual_rank    (data_version, school_id, exam_rank),
     KEY idx_qual_student (student_id),
     CONSTRAINT fk_qual_school  FOREIGN KEY (school_id)  REFERENCES school (id),
     CONSTRAINT fk_qual_student FOREIGN KEY (student_id) REFERENCES student (id),
@@ -151,15 +163,16 @@ CREATE TABLE IF NOT EXISTS qualification (
 CREATE TABLE IF NOT EXISTS choice (
     id               BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
     year             SMALLINT UNSIGNED NOT NULL,
+    data_version     VARCHAR(64)     NOT NULL COMMENT '输入数据版本（隔离维度）',
     student_id       BIGINT UNSIGNED NOT NULL,
     batch            TINYINT UNSIGNED NOT NULL,
     seq              TINYINT UNSIGNED NOT NULL COMMENT '志愿序号，从 1 连续不重复',
     target_school_id BIGINT UNSIGNED NOT NULL COMMENT '目标高中（导入原始输入）',
     created_at       DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (id),
-    UNIQUE KEY uk_choice (year, student_id, batch, seq),
-    UNIQUE KEY uk_choice_school (year, student_id, batch, target_school_id),
-    KEY idx_choice_target (year, batch, target_school_id),
+    UNIQUE KEY uk_choice (data_version, student_id, batch, seq),
+    UNIQUE KEY uk_choice_school (data_version, student_id, batch, target_school_id),
+    KEY idx_choice_target (data_version, batch, target_school_id),
     CONSTRAINT fk_choice_student FOREIGN KEY (student_id)       REFERENCES student (id),
     CONSTRAINT fk_choice_school  FOREIGN KEY (target_school_id) REFERENCES school (id),
     CONSTRAINT chk_choice_seq CHECK (
@@ -182,7 +195,7 @@ CREATE TABLE IF NOT EXISTS admission_run (
     mode        ENUM('FULL', 'BATCH') NOT NULL DEFAULT 'FULL' COMMENT 'FULL=完整四批；BATCH=单批执行',
     batch       TINYINT UNSIGNED NULL COMMENT 'BATCH 模式下执行的批次',
     status      ENUM('RUNNING', 'FINISHED', 'FAILED') NOT NULL DEFAULT 'RUNNING',
-    data_version VARCHAR(64) NULL COMMENT '输入快照哈希（SHA-256）',
+    data_version VARCHAR(64) NOT NULL COMMENT '输入数据版本（五表 SHA-256）：指向本次运行使用的主数据版本',
     l_min       SMALLINT UNSIGNED NOT NULL COMMENT '本次运行使用的最低控制线 L',
     g1          SMALLINT UNSIGNED NOT NULL COMMENT '本次运行使用的第一梯度线 G1',
     delta       SMALLINT UNSIGNED NOT NULL COMMENT '本次运行使用的梯度间隔 Δ',
@@ -192,6 +205,7 @@ CREATE TABLE IF NOT EXISTS admission_run (
     finished_at DATETIME NULL,
     PRIMARY KEY (id),
     KEY idx_run_year (year, status),
+    KEY idx_run_version (data_version),
     CONSTRAINT chk_run_mode   CHECK (mode IN ('FULL', 'BATCH')),
     CONSTRAINT chk_run_batch  CHECK (mode = 'FULL' OR batch BETWEEN 1 AND 4),
     CONSTRAINT chk_run_params CHECK (g1 >= l_min AND delta > 0 AND score_max >= g1)

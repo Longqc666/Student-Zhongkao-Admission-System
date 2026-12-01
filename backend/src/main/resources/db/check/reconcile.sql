@@ -170,13 +170,13 @@ FROM (
 --    说明：plan 表第二批只存子计划行，主计划总额不入库，因此这里不做判定，
 --    避免出现「恒真」的假检查项。
 -- ---------------------------------------------------------------------------
-SELECT year, school_id,
+SELECT data_version, year, school_id,
        SUM(capacity) AS sub_plan_sum,
        COUNT(*)      AS sub_plan_rows
 FROM plan
 WHERE batch = 2 AND junior_school_id IS NOT NULL
-GROUP BY year, school_id
-ORDER BY year, school_id;
+GROUP BY data_version, year, school_id
+ORDER BY data_version, year, school_id;
 
 -- ---------------------------------------------------------------------------
 -- C10 录取明细与投档日志一致：每条 admission_result 都应有对应 ADMITTED 日志，

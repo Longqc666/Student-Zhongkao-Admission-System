@@ -9,24 +9,26 @@
 SET NAMES utf8mb4;
 START TRANSACTION;
 
-INSERT INTO school (school_no, name, school_type, has_batch1, has_batch2, has_batch3, has_batch4)
-VALUES ('T001', '测试高中A', 'SENIOR', 1, 0, 1, 0),
-       ('T002', '测试初中B', 'JUNIOR', 0, 0, 0, 0);
-SET @s1 = (SELECT id FROM school WHERE school_no = 'T001');
-SET @j1 = (SELECT id FROM school WHERE school_no = 'T002');
+SET @dv := 'SELFTEST-DV-2026';
 
-INSERT INTO student (student_no, name, year, junior_school_id, total_score, tie_seq)
-VALUES ('ST001', '甲', 2026, @j1, 700, 1);
+INSERT INTO school (school_no, data_version, name, school_type, has_batch1, has_batch2, has_batch3, has_batch4)
+VALUES ('T001', @dv, '测试高中A', 'SENIOR', 1, 0, 1, 0),
+       ('T002', @dv, '测试初中B', 'JUNIOR', 0, 0, 0, 0);
+SET @s1 = (SELECT id FROM school WHERE data_version = @dv AND school_no = 'T001');
+SET @j1 = (SELECT id FROM school WHERE data_version = @dv AND school_no = 'T002');
+
+INSERT INTO student (student_no, data_version, name, year, junior_school_id, total_score, tie_seq)
+VALUES ('ST001', @dv, '甲', 2026, @j1, 700, 1);
 SET @st1 = LAST_INSERT_ID();
 
-INSERT INTO plan (year, school_id, batch, category, capacity, control_line)
-VALUES (2026, @s1, 1, 'SELF_ENROLL', 5, 600),
-       (2026, @s1, 3, 'UNIFIED', 10, NULL);
-SET @p1 = (SELECT id FROM plan WHERE year = 2026 AND school_id = @s1 AND batch = 1);
-SET @p3 = (SELECT id FROM plan WHERE year = 2026 AND school_id = @s1 AND batch = 3);
+INSERT INTO plan (year, data_version, school_id, batch, category, capacity, control_line)
+VALUES (2026, @dv, @s1, 1, 'SELF_ENROLL', 5, 600),
+       (2026, @dv, @s1, 3, 'UNIFIED', 10, NULL);
+SET @p1 = (SELECT id FROM plan WHERE data_version = @dv AND school_id = @s1 AND batch = 1);
+SET @p3 = (SELECT id FROM plan WHERE data_version = @dv AND school_id = @s1 AND batch = 3);
 
-INSERT INTO admission_run (year, mode, status, l_min, g1, delta, score_max)
-VALUES (2026, 'FULL', 'FINISHED', 600, 720, 40, 810);
+INSERT INTO admission_run (year, mode, status, data_version, l_min, g1, delta, score_max)
+VALUES (2026, 'FULL', 'FINISHED', @dv, 600, 720, 40, 810);
 SET @run = LAST_INSERT_ID();
 
 -- 违规 1（C7）：第一批余额 5 未结转
@@ -43,11 +45,11 @@ VALUES (@run, @st1, 1, 1, @s1);
 
 -- 违规 4（C10）：录取明细存在，但没有对应 ADMITTED 日志
 --   另造一名考生，使 C6 的状态计数与明细计数仍不相等（2 vs 1），保持 C6 违规
-INSERT INTO student (student_no, name, year, junior_school_id, total_score, tie_seq)
-VALUES ('ST002', '乙', 2026, @j1, 690, 2);
+INSERT INTO student (student_no, data_version, name, year, junior_school_id, total_score, tie_seq)
+VALUES ('ST002', @dv, '乙', 2026, @j1, 690, 2);
 SET @st2 = LAST_INSERT_ID();
-INSERT INTO choice (year, student_id, batch, seq, target_school_id)
-VALUES (2026, @st2, 1, 1, @s1);
+INSERT INTO choice (year, data_version, student_id, batch, seq, target_school_id)
+VALUES (2026, @dv, @st2, 1, 1, @s1);
 SET @c2 = LAST_INSERT_ID();
 INSERT INTO run_student_status (run_id, student_id, admitted, admitted_batch, admitted_school_id)
 VALUES (@run, @st2, 1, 1, @s1);
