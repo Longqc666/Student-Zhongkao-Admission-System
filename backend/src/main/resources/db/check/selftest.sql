@@ -1,0 +1,44 @@
+-- =============================================================================
+-- selftest.sql —— 对账脚本自测：构造违规数据，验证 reconcile.sql 能抓到问题
+-- 用法（同一连接内依次执行，最后回滚，不留脏数据）：
+--   mysql -uroot -p zhongkao -e "source selftest.sql; source reconcile.sql; ROLLBACK;"
+-- 期望：C2 / C6 / C7 三项 passed = 0，其余 passed = 1
+-- 说明：C1 由表级 CHECK 兜底（无法造出违反等式且能入库的行），
+--       C4 由 uk_result_student 兜底，C5/C8 依赖唯一键与 CHECK 联立，故此处不重复构造。
+-- =============================================================================
+SET NAMES utf8mb4;
+START TRANSACTION;
+
+INSERT INTO school (school_no, name, school_type, has_batch1, has_batch2, has_batch3, has_batch4)
+VALUES ('T001', '测试高中A', 'SENIOR', 1, 0, 1, 0),
+       ('T002', '测试初中B', 'JUNIOR', 0, 0, 0, 0);
+SET @s1 = (SELECT id FROM school WHERE school_no = 'T001');
+SET @j1 = (SELECT id FROM school WHERE school_no = 'T002');
+
+INSERT INTO student (student_no, name, year, junior_school_id, total_score, tie_seq)
+VALUES ('ST001', '甲', 2026, @j1, 700, 1);
+SET @st1 = LAST_INSERT_ID();
+
+INSERT INTO plan (year, school_id, batch, category, capacity, control_line)
+VALUES (2026, @s1, 1, 'SELF_ENROLL', 5, 600),
+       (2026, @s1, 3, 'UNIFIED', 10, NULL);
+SET @p1 = (SELECT id FROM plan WHERE year = 2026 AND school_id = @s1 AND batch = 1);
+SET @p3 = (SELECT id FROM plan WHERE year = 2026 AND school_id = @s1 AND batch = 3);
+
+INSERT INTO admission_run (year, mode, status) VALUES (2026, 'FULL', 'FINISHED');
+SET @run = LAST_INSERT_ID();
+
+-- 违规 1（C7）：第一批余额 5 未结转
+INSERT INTO plan_balance (run_id, plan_id, initial, transferred_in, transferred_out, admitted, remaining)
+VALUES (@run, @p1, 5, 0, 0, 0, 5);
+
+-- 违规 2（C2）：第三批 admitted=3，但明细没有对应行
+INSERT INTO plan_balance (run_id, plan_id, initial, transferred_in, transferred_out, admitted, remaining)
+VALUES (@run, @p3, 10, 0, 0, 3, 7);
+
+-- 违规 3（C6）：考生标为已录取，但 admission_result 无行
+INSERT INTO run_student_status (run_id, student_id, admitted, admitted_batch, admitted_school_id)
+VALUES (@run, @st1, 1, 1, @s1);
+
+SELECT '=== 自测数据已就绪：接着执行 reconcile.sql，期望 C2/C6/C7 passed=0 ===' AS note;
+-- 不提交：由调用方执行 ROLLBACK
