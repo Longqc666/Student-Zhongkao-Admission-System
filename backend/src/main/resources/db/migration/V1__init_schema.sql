@@ -5,6 +5,10 @@
 -- 依据：docs/数据库设计.md、任务书第四章、需求清单 D-01 ~ D-05 / V-01 ~ V-08
 -- 约定：utf8mb4 / utf8mb4_0900_ai_ci；InnoDB；主键 BIGINT UNSIGNED 自增
 -- 说明：业务编号（school_no / student_no）用于 CSV 跨表关联，内部关联一律用 id
+-- 修订：R1（2026-12-01）按 docs/表结构与接口评审清单.md（REV-DB-01）补齐——
+--       admission_log 投档/跳过日志（3.8）、generator_config 生成配置（3.12）、
+--       choice 同批同校唯一（4.4）、admission_result.order_no 投档顺序（4.5）、
+--       plan 批次与子计划对应 CHECK（4.3）
 -- =============================================================================
 
 SET NAMES utf8mb4;
@@ -105,6 +109,10 @@ CREATE TABLE IF NOT EXISTS plan (
     CONSTRAINT chk_plan_line     CHECK (
         (batch IN (1, 2) AND control_line IS NOT NULL) OR
         (batch IN (3, 4) AND control_line IS NULL)
+    ),
+    CONSTRAINT chk_plan_junior   CHECK (
+        (batch = 2 AND junior_school_id IS NOT NULL) OR
+        (batch <> 2 AND junior_school_id IS NULL)
     )
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci
   COMMENT = '招生计划（含第二批子计划）';
@@ -147,6 +155,7 @@ CREATE TABLE IF NOT EXISTS choice (
     created_at       DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (id),
     UNIQUE KEY uk_choice (year, student_id, batch, seq),
+    UNIQUE KEY uk_choice_school (year, student_id, batch, target_school_id),
     KEY idx_choice_target (year, batch, target_school_id),
     KEY idx_choice_plan (resolved_plan_id),
     CONSTRAINT fk_choice_student FOREIGN KEY (student_id)       REFERENCES student (id),
@@ -218,12 +227,13 @@ CREATE TABLE IF NOT EXISTS admission_result (
     school_id    BIGINT UNSIGNED NOT NULL,
     choice_id    BIGINT UNSIGNED NOT NULL COMMENT '命中的志愿记录（保证录取都有有效志愿）',
     choice_seq   TINYINT UNSIGNED NOT NULL COMMENT '命中志愿序号（冗余，便于统计）',
+    order_no     INT UNSIGNED NOT NULL COMMENT '投档顺序：同一运行内单调递增，即实际录取顺序',
     score        SMALLINT UNSIGNED NOT NULL COMMENT '录取时总分（快照）',
     tie_seq      INT UNSIGNED NOT NULL COMMENT '录取时同分序号（快照）',
     admitted_at  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (id),
     UNIQUE KEY uk_result_student (run_id, student_id),
-    KEY idx_result_plan (run_id, plan_id, id),
+    UNIQUE KEY uk_result_order (run_id, plan_id, order_no),
     KEY idx_result_batch (run_id, batch),
     KEY idx_result_school (run_id, school_id),
     CONSTRAINT fk_res_run     FOREIGN KEY (run_id)     REFERENCES admission_run (id),
@@ -281,3 +291,56 @@ CREATE TABLE IF NOT EXISTS transfer_log (
     CONSTRAINT chk_tr_amount CHECK (amount >= 0)
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci
   COMMENT = '结转流水（幂等）';
+
+-- -----------------------------------------------------------------------------
+-- 12. admission_log 投档与跳过日志（REV-DB-01 §3.8）
+--     用途：回答「为什么没被录取」——低于控制线 / 名额已满 / 无自招资格 /
+--           前批已录取 / 无对应子计划 / 志愿无效 / 无志愿
+--     与 admission_result 的区别：result 只记成功的，log 记过程（含跳过与拒绝）
+-- -----------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS admission_log (
+    id          BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+    run_id      BIGINT UNSIGNED NOT NULL,
+    student_id  BIGINT UNSIGNED NOT NULL,
+    batch       TINYINT UNSIGNED NOT NULL,
+    plan_id     BIGINT UNSIGNED NULL COMMENT '涉及的计划；志愿无法解析时为 NULL',
+    school_id   BIGINT UNSIGNED NOT NULL COMMENT '目标高中',
+    choice_id   BIGINT UNSIGNED NULL,
+    choice_seq  TINYINT UNSIGNED NULL,
+    outcome     ENUM('ADMITTED', 'SKIPPED', 'REJECTED') NOT NULL
+                COMMENT 'ADMITTED=录取；SKIPPED=轮次跳过；REJECTED=命中拒绝原因',
+    reason_code ENUM('ADMITTED', 'BELOW_LINE', 'QUOTA_FULL', 'NO_QUALIFICATION',
+                     'ALREADY_ADMITTED', 'NO_SUB_PLAN', 'INVALID_CHOICE', 'NO_VOLUNTEER')
+                NOT NULL,
+    remain_at   INT UNSIGNED NULL COMMENT '判定时该计划剩余名额（快照）',
+    created_at  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (id),
+    KEY idx_log_batch   (run_id, batch, plan_id),
+    KEY idx_log_student (run_id, student_id),
+    CONSTRAINT fk_log_run     FOREIGN KEY (run_id)     REFERENCES admission_run (id),
+    CONSTRAINT fk_log_student FOREIGN KEY (student_id) REFERENCES student (id),
+    CONSTRAINT fk_log_plan    FOREIGN KEY (plan_id)    REFERENCES plan (id),
+    CONSTRAINT fk_log_school  FOREIGN KEY (school_id)  REFERENCES school (id),
+    CONSTRAINT fk_log_choice  FOREIGN KEY (choice_id)  REFERENCES choice (id),
+    CONSTRAINT chk_log_reason CHECK (
+        (outcome = 'ADMITTED' AND reason_code = 'ADMITTED') OR
+        (outcome <> 'ADMITTED' AND reason_code <> 'ADMITTED')
+    )
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci
+  COMMENT = '投档与跳过日志（未录取原因）';
+
+-- -----------------------------------------------------------------------------
+-- 13. generator_config 数据生成配置（REV-DB-01 §3.12，第 4 周生成器用）
+--     uk_gen_version：同 data_version 下同种子同版本视为一次生成记录
+-- -----------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS generator_config (
+    id                BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+    data_version      VARCHAR(64) NOT NULL COMMENT '生成的数据版本，与 admission_run.data_version 对应',
+    seed              BIGINT UNSIGNED NOT NULL COMMENT '随机种子：同种子同参数可复现',
+    generator_version VARCHAR(32) NOT NULL COMMENT '生成器版本号',
+    params_json       JSON NOT NULL COMMENT '生成参数（学校数、考生数、分数分布、计划规模等）',
+    created_at        DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_gen_version (data_version, seed, generator_version)
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci
+  COMMENT = '数据生成配置（可复现）';

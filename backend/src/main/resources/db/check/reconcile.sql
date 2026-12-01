@@ -179,6 +179,35 @@ GROUP BY year, school_id
 ORDER BY year, school_id;
 
 -- ---------------------------------------------------------------------------
+-- C10 录取明细与投档日志一致：每条 admission_result 都应有对应 ADMITTED 日志，
+--     每条 ADMITTED 日志都应有对应 admission_result（REV-DB-01 §3.8、RD-08）
+-- ---------------------------------------------------------------------------
+SELECT 'C10_result_vs_log' AS check_name,
+       IF(violations = 0, 1, 0) AS passed,
+       violations,
+       '录取明细与 ADMITTED 日志不一致（缺日志或日志多出）' AS hint
+FROM (
+    SELECT COUNT(*) AS violations
+    FROM (
+        SELECT r.run_id, r.student_id
+        FROM admission_result r
+        LEFT JOIN admission_log l
+               ON l.run_id = r.run_id AND l.student_id = r.student_id
+              AND l.outcome = 'ADMITTED'
+        WHERE (@run_id = 0 OR r.run_id = @run_id)
+          AND l.id IS NULL
+        UNION ALL
+        SELECT l.run_id, l.student_id
+        FROM admission_log l
+        LEFT JOIN admission_result r
+               ON r.run_id = l.run_id AND r.student_id = l.student_id
+        WHERE (@run_id = 0 OR l.run_id = @run_id)
+          AND l.outcome = 'ADMITTED'
+          AND r.id IS NULL
+    ) x
+) t;
+
+-- ---------------------------------------------------------------------------
 -- 明细输出：逐运行汇总，便于人工核对
 -- ---------------------------------------------------------------------------
 SELECT b.run_id,

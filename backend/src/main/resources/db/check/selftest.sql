@@ -2,7 +2,7 @@
 -- selftest.sql —— 对账脚本自测：构造违规数据，验证 reconcile.sql 能抓到问题
 -- 用法（同一连接内依次执行，最后回滚，不留脏数据）：
 --   mysql -uroot -p zhongkao -e "source selftest.sql; source reconcile.sql; ROLLBACK;"
--- 期望：C2 / C6 / C7 三项 passed = 0，其余 passed = 1
+-- 期望：C2 / C6 / C7 / C10 四项 passed = 0，其余 passed = 1
 -- 说明：C1 由表级 CHECK 兜底（无法造出违反等式且能入库的行），
 --       C4 由 uk_result_student 兜底，C5/C8 依赖唯一键与 CHECK 联立，故此处不重复构造。
 -- =============================================================================
@@ -40,5 +40,19 @@ VALUES (@run, @p3, 10, 0, 0, 3, 7);
 INSERT INTO run_student_status (run_id, student_id, admitted, admitted_batch, admitted_school_id)
 VALUES (@run, @st1, 1, 1, @s1);
 
-SELECT '=== 自测数据已就绪：接着执行 reconcile.sql，期望 C2/C6/C7 passed=0 ===' AS note;
+-- 违规 4（C10）：录取明细存在，但没有对应 ADMITTED 日志
+--   另造一名考生，使 C6 的状态计数与明细计数仍不相等（2 vs 1），保持 C6 违规
+INSERT INTO student (student_no, name, year, junior_school_id, total_score, tie_seq)
+VALUES ('ST002', '乙', 2026, @j1, 690, 2);
+SET @st2 = LAST_INSERT_ID();
+INSERT INTO choice (year, student_id, batch, seq, target_school_id)
+VALUES (2026, @st2, 1, 1, @s1);
+SET @c2 = LAST_INSERT_ID();
+INSERT INTO run_student_status (run_id, student_id, admitted, admitted_batch, admitted_school_id)
+VALUES (@run, @st2, 1, 1, @s1);
+INSERT INTO admission_result (run_id, student_id, batch, plan_id, school_id,
+                              choice_id, choice_seq, order_no, score, tie_seq)
+VALUES (@run, @st2, 1, @p1, @s1, @c2, 1, 1, 690, 2);
+
+SELECT '=== 自测数据已就绪：接着执行 reconcile.sql，期望 C2/C6/C7/C10 passed=0 ===' AS note;
 -- 不提交：由调用方执行 ROLLBACK
