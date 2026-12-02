@@ -2,7 +2,7 @@
 -- selftest.sql —— 对账脚本自测：构造违规数据，验证 reconcile.sql 能抓到问题
 -- 用法（同一连接内依次执行，最后回滚，不留脏数据）：
 --   mysql -uroot -p zhongkao -e "source selftest.sql; source reconcile.sql; ROLLBACK;"
--- 期望：C2 / C6 / C7 / C10 四项 passed = 0，其余 passed = 1
+-- 期望：C2 / C6 / C7 / C10 / C11 五项 passed = 0，其余 passed = 1
 -- 说明：C1 由表级 CHECK 兜底（无法造出违反等式且能入库的行），
 --       C4 由 uk_result_student 兜底，C5/C8 依赖唯一键与 CHECK 联立，故此处不重复构造。
 -- =============================================================================
@@ -57,5 +57,12 @@ INSERT INTO admission_result (run_id, student_id, batch, plan_id, school_id,
                               choice_id, choice_seq, order_no, score, tie_seq)
 VALUES (@run, @st2, 1, @p1, @s1, @c2, 1, 1, 690, 2);
 
-SELECT '=== 自测数据已就绪：接着执行 reconcile.sql，期望 C2/C6/C7/C10 passed=0 ===' AS note;
+-- 违规 5（C11）：批次执行状态乱序
+--   第 1 批仍是 PENDING，却把第 3 批标成 DONE；
+--   (a) 跳批命中 1 条，(c) FULL+FINISHED 但 DONE 行数 1≠4 命中 1 条，共 2 条
+INSERT INTO run_batch (run_id, batch, status, started_at, finished_at)
+VALUES (@run, 1, 'PENDING', NULL, NULL),
+       (@run, 3, 'DONE', NOW(), NOW());
+
+SELECT '=== 自测数据已就绪：接着执行 reconcile.sql，期望 C2/C6/C7/C10/C11 passed=0 ===' AS note;
 -- 不提交：由调用方执行 ROLLBACK

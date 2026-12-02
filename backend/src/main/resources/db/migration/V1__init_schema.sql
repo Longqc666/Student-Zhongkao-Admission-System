@@ -17,6 +17,9 @@
 -- 修订：R2（2026-12-01）主数据表引入 data_version 隔离维度，支持同年度多套
 --       数据并存（滑档案例「仅改志愿重跑对照」需要）；admission_run.data_version
 --       改 NOT NULL 并加索引。
+-- 修订：R3（2026-12-02）按 PR #49 评审意见增加 run_batch 运行内批次执行状态表，
+--       作为 REV-DB-01 一票否决项 ⑦（批次顺序不可校验）的落点；批次编排、
+--       断点重跑与「跑过但零录取」判定依赖它。
 -- =============================================================================
 
 SET NAMES utf8mb4;
@@ -213,7 +216,33 @@ CREATE TABLE IF NOT EXISTS admission_run (
   COMMENT = '投档运行（快照）';
 
 -- -----------------------------------------------------------------------------
--- 8. run_student_status 考生在本次运行中的录取状态（冗余，RD-01）
+-- 8. run_batch 运行内批次执行状态（REV-DB-01 一票否决项 ⑦ 的落点）
+--    用途：记录本次运行中每个批次是否执行、何时开始与结束。
+--    FULL 模式：1..4 四行；BATCH 模式：只写被执行的批次行。
+--    必要性：仅靠 transfer_log 与 plan 的批次列无法表达「批次执行顺序」；
+--    批次编排、断点重跑与「跑过但零录取」的判定都依赖本表。
+--    失败处理：批次失败时整批回滚并把该行恢复为 PENDING，不引入 FAILED 值。
+-- -----------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS run_batch (
+    run_id      BIGINT UNSIGNED NOT NULL,
+    batch       TINYINT UNSIGNED NOT NULL COMMENT '批次号 1..4',
+    status      ENUM('PENDING', 'RUNNING', 'DONE') NOT NULL DEFAULT 'PENDING',
+    started_at  DATETIME NULL COMMENT '开始执行时间',
+    finished_at DATETIME NULL COMMENT '执行完成时间',
+    PRIMARY KEY (run_id, batch),
+    KEY idx_rb_status (run_id, status),
+    CONSTRAINT fk_rb_run FOREIGN KEY (run_id) REFERENCES admission_run (id),
+    CONSTRAINT chk_rb_batch CHECK (batch BETWEEN 1 AND 4),
+    CONSTRAINT chk_rb_time  CHECK (
+        (status = 'PENDING' AND started_at IS NULL AND finished_at IS NULL) OR
+        (status = 'RUNNING' AND started_at IS NOT NULL AND finished_at IS NULL) OR
+        (status = 'DONE'    AND started_at IS NOT NULL AND finished_at IS NOT NULL)
+    )
+) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci
+  COMMENT = '运行内批次执行状态';
+
+-- -----------------------------------------------------------------------------
+-- 9. run_student_status 考生在本次运行中的录取状态（冗余，RD-01）
 --    用途：快速判断「前批已录取」，避免每次 join admission_result
 -- -----------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS run_student_status (
@@ -236,7 +265,7 @@ CREATE TABLE IF NOT EXISTS run_student_status (
   COMMENT = '考生运行状态（冗余）';
 
 -- -----------------------------------------------------------------------------
--- 9. admission_result 录取明细
+-- 10. admission_result 录取明细
 --    uk_result_student：同一考生在同一运行中最多被录取一次（任务书系统约束 1）
 --    idx_result_plan：按计划取「实际录取顺序最后一人」（末位考生）
 -- -----------------------------------------------------------------------------
@@ -267,7 +296,7 @@ CREATE TABLE IF NOT EXISTS admission_result (
   COMMENT = '录取明细';
 
 -- -----------------------------------------------------------------------------
--- 10. plan_balance 计划余额（冗余，RD-02）
+-- 11. plan_balance 计划余额（冗余，RD-02）
 --     守恒式：remaining = initial + transferred_in - transferred_out - admitted
 --     对账 SQL 见 db/check/reconcile.sql
 -- -----------------------------------------------------------------------------
@@ -290,7 +319,7 @@ CREATE TABLE IF NOT EXISTS plan_balance (
   COMMENT = '计划余额（冗余，含结转）';
 
 -- -----------------------------------------------------------------------------
--- 11. transfer_log 结转流水（RD-03）
+-- 12. transfer_log 结转流水（RD-03）
 --     uk_transfer_once：每个来源计划在每次运行中只结转一次（R-10 幂等）
 --     目标计划可重复（多个第二批子计划可汇总转入同一第三批计划）
 -- -----------------------------------------------------------------------------
@@ -315,7 +344,7 @@ CREATE TABLE IF NOT EXISTS transfer_log (
   COMMENT = '结转流水（幂等）';
 
 -- -----------------------------------------------------------------------------
--- 12. admission_log 投档与跳过日志（REV-DB-01 §3.8）
+-- 13. admission_log 投档与跳过日志（REV-DB-01 §3.8）
 --     用途：回答「为什么没被录取」——低于控制线 / 名额已满 / 无自招资格 /
 --           前批已录取 / 无对应子计划 / 志愿无效 / 无志愿
 --     与 admission_result 的区别：result 只记成功的，log 记过程（含跳过与拒绝）
@@ -352,7 +381,7 @@ CREATE TABLE IF NOT EXISTS admission_log (
   COMMENT = '投档与跳过日志（未录取原因）';
 
 -- -----------------------------------------------------------------------------
--- 13. generator_config 数据生成配置（REV-DB-01 §3.12，第 4 周生成器用）
+-- 14. generator_config 数据生成配置（REV-DB-01 §3.12，第 4 周生成器用）
 --     uk_gen_version：同 data_version 下同种子同版本视为一次生成记录
 -- -----------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS generator_config (

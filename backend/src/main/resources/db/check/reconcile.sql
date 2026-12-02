@@ -208,6 +208,52 @@ FROM (
 ) t;
 
 -- ---------------------------------------------------------------------------
+-- C11 批次执行状态与顺序（REV-DB-01 一票否决项 ⑦ 的对账落点）
+--     (a) DONE 的批次，其前置批次必须同为 DONE（不允许跳批）
+--     (b) BATCH 模式一次运行只能有一个批次行
+--     (c) FULL 模式已完成的运行，四个批次必须全部 DONE
+-- ---------------------------------------------------------------------------
+SELECT 'C11_run_batch_order' AS check_name,
+       IF(violations = 0, 1, 0) AS passed,
+       violations,
+       '批次执行状态乱序或缺失：跳批、BATCH 多批次、或 FULL 完成但四批未全 DONE' AS hint
+FROM (
+    SELECT COUNT(*) AS violations
+    FROM (
+        -- (a) 跳批：存在 batch 更小但状态不是 DONE 的行
+        SELECT rb.run_id, rb.batch
+        FROM run_batch rb
+        WHERE (@run_id = 0 OR rb.run_id = @run_id)
+          AND rb.status = 'DONE'
+          AND EXISTS (
+              SELECT 1
+              FROM run_batch p
+              WHERE p.run_id = rb.run_id
+                AND p.batch < rb.batch
+                AND p.status <> 'DONE'
+          )
+        UNION ALL
+        -- (b) BATCH 运行出现多于一行的批次记录
+        SELECT rb.run_id, MIN(rb.batch)
+        FROM run_batch rb
+        JOIN admission_run ar ON ar.id = rb.run_id
+        WHERE (@run_id = 0 OR rb.run_id = @run_id)
+          AND ar.mode = 'BATCH'
+        GROUP BY rb.run_id
+        HAVING COUNT(*) > 1
+        UNION ALL
+        -- (c) FULL 且 FINISHED 的运行，DONE 的批次行数必须为 4
+        SELECT ar.id, 0
+        FROM admission_run ar
+        WHERE (@run_id = 0 OR ar.id = @run_id)
+          AND ar.mode = 'FULL'
+          AND ar.status = 'FINISHED'
+          AND (SELECT COUNT(*) FROM run_batch rb
+               WHERE rb.run_id = ar.id AND rb.status = 'DONE') <> 4
+    ) x
+) t;
+
+-- ---------------------------------------------------------------------------
 -- 明细输出：逐运行汇总，便于人工核对
 -- ---------------------------------------------------------------------------
 SELECT b.run_id,
