@@ -8,6 +8,7 @@ import java.util.List;
 public record CsvImportResult(
         boolean success,
         boolean dryRun,
+        String code,
         String importId,
         String datasetId,
         ImportSummary summary,
@@ -15,13 +16,13 @@ public record CsvImportResult(
 ) {
     public static CsvImportResult ok(boolean dryRun, String importId, String datasetId,
                                      int rows, int warnings, int wouldInsert) {
-        return new CsvImportResult(true, dryRun, importId, datasetId,
+        return new CsvImportResult(true, dryRun, null, importId, datasetId,
                 new ImportSummary(rows, 0, warnings, wouldInsert), List.of());
     }
 
     public static CsvImportResult failed(boolean dryRun, String importId, int rows,
                                          int warnings, List<ImportError> errors) {
-        return new CsvImportResult(false, dryRun, importId, null,
+        return new CsvImportResult(false, dryRun, "IMPORT_VALIDATION_FAILED", importId, null,
                 new ImportSummary(rows, errors.size(), warnings, 0), errors);
     }
 
@@ -33,6 +34,11 @@ public record CsvImportResult(
         public static ImportError of(String fileName, Integer row, String field, String code,
                                      String severity, String message) {
             return new ImportError(fileName, row, field, code, severity, message, null);
+        }
+
+        public static ImportError of(String fileName, Integer row, String field, String code,
+                                     String severity, String message, String recordKey) {
+            return new ImportError(fileName, row, field, code, severity, message, recordKey);
         }
     }
 }
