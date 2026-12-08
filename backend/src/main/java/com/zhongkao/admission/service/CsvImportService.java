@@ -3,7 +3,6 @@ package com.zhongkao.admission.service;
 import com.zhongkao.admission.repository.ImportRequestRepository;
 import com.zhongkao.admission.support.ApiException;
 import com.zhongkao.admission.support.CsvReader;
-import com.zhongkao.admission.support.Exceptions;
 import com.zhongkao.admission.support.Hashes;
 import com.zhongkao.admission.validation.ValidationIssue;
 import com.zhongkao.admission.web.dto.CsvImportResult;
@@ -76,12 +75,13 @@ public class CsvImportService {
             }
         }
 
-        ImportRequest request;
+        Parsed parsed;
         try {
-            request = toRequest(contents);
+            parsed = toRequest(contents);
         } catch (CsvImportFailure failure) {
             return CsvImportResult.failed(dryRun, requestId, 0, 0, failure.errors);
         }
+        ImportRequest request = parsed.request();
 
         int rows = request.studentsOrEmpty().size() + request.plansOrEmpty().size()
                 + request.volunteersOrEmpty().size() + request.qualificationsOrEmpty().size()
@@ -89,7 +89,7 @@ public class CsvImportService {
 
         if (dryRun) {
             ValidationResponse validation = importService.validate(request);
-            List<ImportError> errors = mapErrors(validation.errors());
+            List<ImportError> errors = mapErrors(validation.errors(), parsed);
             int warnings = validation.warnings().size();
             if (!validation.valid()) {
                 return CsvImportResult.failed(true, requestId, rows, warnings, errors);
@@ -102,7 +102,7 @@ public class CsvImportService {
             requestRepository.save(requestId, contentHash, result.dataVersion(), rows, 0);
             return CsvImportResult.ok(false, requestId, result.dataVersion(), rows, 0, 0);
         } catch (ApiException exception) {
-            List<ImportError> errors = mapDetails(exception.details());
+            List<ImportError> errors = mapDetails(exception.details(), parsed);
             return CsvImportResult.failed(false, requestId, rows, 0, errors);
         }
     }
@@ -135,7 +135,7 @@ public class CsvImportService {
         return contents;
     }
 
-    private ImportRequest toRequest(Map<String, byte[]> contents) throws CsvImportFailure {
+    private Parsed toRequest(Map<String, byte[]> contents) throws CsvImportFailure {
         List<ImportError> errors = new ArrayList<>();
         List<Map<String, String>> schoolRows = rows(contents, "school.csv", errors);
         List<Map<String, String>> studentRows = rows(contents, "student.csv", errors);
@@ -159,19 +159,41 @@ public class CsvImportService {
         int scoreMax = integer(rule, "score_max", "rule_param.csv", 1, errors);
 
         Map<String, Integer> planTotals = new HashMap<>();
-        for (Map<String, String> row : planRows) {
+        Map<String, Integer> totalCapacities = new HashMap<>();
+        Map<String, Integer> totalRowNos = new HashMap<>();
+        Map<String, Integer> subPlanTotals = new HashMap<>();
+        Map<String, Integer> planRowByCode = new HashMap<>();
+        for (int i = 0; i < planRows.size(); i++) {
+            Map<String, String> row = planRows.get(i);
+            String school = text(row, "school_no");
             if (isBatch2TotalRow(row)) {
+                totalCapacities.put(school, integer(row, "capacity", "plan.csv", i + 2, errors));
+                totalRowNos.put(school, i + 2);
                 continue;
             }
-            String school = text(row, "school_no");
-            planTotals.merge(school, integer(row, "capacity", "plan.csv", 0, errors), Integer::sum);
+            int capacity = integer(row, "capacity", "plan.csv", i + 2, errors);
+            planTotals.merge(school, capacity, Integer::sum);
+            if ("2".equals(text(row, "batch").trim())) {
+                subPlanTotals.merge(school, capacity, Integer::sum);
+            }
+            planRowByCode.put(planCode(row), i + 2);
+        }
+        for (Map.Entry<String, Integer> total : totalCapacities.entrySet()) {
+            int sub = subPlanTotals.getOrDefault(total.getKey(), 0);
+            if (total.getValue() != sub) {
+                errors.add(ImportError.of("plan.csv", totalRowNos.get(total.getKey()), "capacity", "V-08",
+                        "ERROR", "第二批总额 " + total.getValue() + " != 各初中子计划合计 " + sub,
+                        total.getKey()));
+            }
         }
 
         List<HighSchoolDto> highs = new ArrayList<>();
         List<JuniorSchoolDto> juniors = new ArrayList<>();
+        Map<String, Integer> schoolRowByCode = new HashMap<>();
         for (int i = 0; i < schoolRows.size(); i++) {
             Map<String, String> row = schoolRows.get(i);
             String code = text(row, "school_no");
+            schoolRowByCode.put(code, i + 2);
             String name = text(row, "name");
             String type = text(row, "school_type");
             if ("JUNIOR".equalsIgnoreCase(type)) {
@@ -185,10 +207,14 @@ public class CsvImportService {
         }
 
         List<StudentDto> students = new ArrayList<>();
-        for (Map<String, String> row : studentRows) {
-            students.add(new StudentDto(text(row, "student_no"), text(row, "name"),
-                    text(row, "junior_school_no"), integer(row, "total_score", "student.csv", 0, errors),
-                    integer(row, "tie_seq", "student.csv", 0, errors)));
+        Map<String, Integer> studentRowByCode = new HashMap<>();
+        for (int i = 0; i < studentRows.size(); i++) {
+            Map<String, String> row = studentRows.get(i);
+            String code = text(row, "student_no");
+            studentRowByCode.put(code, i + 2);
+            students.add(new StudentDto(code, text(row, "name"),
+                    text(row, "junior_school_no"), integer(row, "total_score", "student.csv", i + 2, errors),
+                    integer(row, "tie_seq", "student.csv", i + 2, errors)));
         }
 
         List<PlanDto> plans = new ArrayList<>();
@@ -200,32 +226,39 @@ public class CsvImportService {
             int batch = integer(row, "batch", "plan.csv", 0, errors);
             String category = text(row, "category");
             String junior = blankToNull(text(row, "junior_school_no"));
-            String code = school + "-" + batch + "-" + category + (junior == null ? "" : "-" + junior);
-            plans.add(new PlanDto(code, integer(row, "year", "plan.csv", 0, errors), school, batch,
-                    category, junior, integer(row, "capacity", "plan.csv", 0, errors),
+            plans.add(new PlanDto(planCode(row), integer(row, "year", "plan.csv", 0, errors), school,
+                    batch, category, junior, integer(row, "capacity", "plan.csv", 0, errors),
                     optionalInteger(row, "control_line", "plan.csv", errors)));
         }
 
         List<QualificationDto> qualifications = new ArrayList<>();
-        for (Map<String, String> row : qualificationRows) {
+        Map<String, Integer> qualificationRowByStudent = new HashMap<>();
+        for (int i = 0; i < qualificationRows.size(); i++) {
+            Map<String, String> row = qualificationRows.get(i);
+            qualificationRowByStudent.put(text(row, "student_no"), i + 2);
             qualifications.add(new QualificationDto(text(row, "school_no"), text(row, "student_no"),
-                    true, integer(row, "exam_rank", "qualification.csv", 0, errors)));
+                    true, integer(row, "exam_rank", "qualification.csv", i + 2, errors)));
         }
 
         List<VolunteerDto> volunteers = new ArrayList<>();
-        for (Map<String, String> row : choiceRows) {
+        Map<String, Integer> choiceRowByStudent = new HashMap<>();
+        for (int i = 0; i < choiceRows.size(); i++) {
+            Map<String, String> row = choiceRows.get(i);
+            choiceRowByStudent.putIfAbsent(text(row, "student_no"), i + 2);
             volunteers.add(new VolunteerDto(text(row, "student_no"),
-                    integer(row, "year", "choice.csv", 0, errors),
-                    integer(row, "batch", "choice.csv", 0, errors),
-                    integer(row, "seq", "choice.csv", 0, errors),
+                    integer(row, "year", "choice.csv", i + 2, errors),
+                    integer(row, "batch", "choice.csv", i + 2, errors),
+                    integer(row, "seq", "choice.csv", i + 2, errors),
                     text(row, "target_school_no")));
         }
 
         if (!errors.isEmpty()) {
             throw new CsvImportFailure(errors);
         }
-        return new ImportRequest("CSV", year, g1, delta, l, scoreMax,
+        ImportRequest request = new ImportRequest("CSV", year, g1, delta, l, scoreMax,
                 highs, juniors, students, plans, qualifications, volunteers);
+        return new Parsed(request, schoolRowByCode, studentRowByCode, planRowByCode,
+                qualificationRowByStudent, choiceRowByStudent);
     }
 
     private List<Map<String, String>> rows(Map<String, byte[]> contents, String name,
@@ -239,19 +272,66 @@ public class CsvImportService {
         }
     }
 
-    private List<ImportError> mapErrors(List<ValidationIssue> issues) {
-        return issues.stream().map(issue -> ImportError.of(null, null, issue.field(), issue.code(),
-                issue.severity(), issue.message())).toList();
+    private List<ImportError> mapErrors(List<ValidationIssue> issues, Parsed parsed) {
+        List<ImportError> errors = new ArrayList<>();
+        for (ValidationIssue issue : issues) {
+            errors.add(mapError(issue, parsed));
+        }
+        return errors;
+    }
+
+    private ImportError mapError(ValidationIssue issue, Parsed parsed) {
+        String file = switch (String.valueOf(issue.entityType())) {
+            case "highSchool", "school" -> "school.csv";
+            case "student", "candidate" -> "student.csv";
+            case "plan" -> "plan.csv";
+            case "qualification" -> "qualification.csv";
+            case "volunteer", "choice" -> "choice.csv";
+            default -> null;
+        };
+        Integer row = null;
+        if (file != null && issue.entityCode() != null) {
+            row = switch (file) {
+                case "school.csv" -> parsed.schoolRowByCode().get(issue.entityCode());
+                case "student.csv" -> parsed.studentRowByCode().get(issue.entityCode());
+                case "plan.csv" -> parsed.planRowByCode().get(issue.entityCode());
+                case "qualification.csv" -> parsed.qualificationRowByStudent().get(issue.entityCode());
+                case "choice.csv" -> parsed.choiceRowByStudent().get(issue.entityCode());
+                default -> null;
+            };
+        }
+        String field = translateField(file, issue.field());
+        return ImportError.of(file, row, field, issue.code(), issue.severity(), issue.message(),
+                issue.entityCode());
+    }
+
+    private String translateField(String file, String field) {
+        if (field == null || file == null) {
+            return field;
+        }
+        return switch (file + ":" + field) {
+            case "student.csv:totalScore" -> "total_score";
+            case "student.csv:tieNo" -> "tie_seq";
+            case "student.csv:juniorId", "student.csv:juniorCode" -> "junior_school_no";
+            case "plan.csv:initialQuota" -> "capacity";
+            case "plan.csv:controlLine" -> "control_line";
+            case "plan.csv:juniorId", "plan.csv:juniorCode" -> "junior_school_no";
+            case "qualification.csv:examRank" -> "exam_rank";
+            case "choice.csv:schoolId", "volunteer.csv:schoolId" -> "target_school_no";
+            case "school.csv:totalPlan" -> "capacity";
+            case "school.csv:admitBatch" -> "has_batch3";
+            case "school.csv:selfEnrollQualified" -> "has_batch1";
+            default -> field;
+        };
     }
 
     @SuppressWarnings("unchecked")
-    private List<ImportError> mapDetails(Object details) {
+    private List<ImportError> mapDetails(Object details, Parsed parsed) {
         if (details instanceof List<?> list) {
             List<ImportError> errors = new ArrayList<>();
             for (Object item : list) {
                 if (item instanceof ValidationIssue issue) {
-                    errors.add(ImportError.of(null, null, issue.field(), issue.code(),
-                            issue.severity(), issue.message()));
+                    errors.add(mapError(issue, parsed));
                 }
             }
             return errors;
@@ -275,6 +355,22 @@ public class CsvImportService {
 
     private String blankToNull(String value) {
         return value == null || value.isBlank() ? null : value;
+    }
+
+    private String planCode(Map<String, String> row) {
+        String school = text(row, "school_no");
+        int batch = parseIntOrZero(row.get("batch"));
+        String category = text(row, "category");
+        String junior = blankToNull(text(row, "junior_school_no"));
+        return school + "-" + batch + "-" + category + (junior == null ? "" : "-" + junior);
+    }
+
+    private int parseIntOrZero(String value) {
+        try {
+            return Integer.parseInt(value == null ? "" : value.trim());
+        } catch (NumberFormatException exception) {
+            return 0;
+        }
     }
 
     /** 第二批总额行：batch=2 且没有 junior_school_no，只用于校验子计划之和，不落成计划。 */
@@ -313,6 +409,14 @@ public class CsvImportService {
                     "字段不是整数: " + field + "=" + raw));
             return null;
         }
+    }
+
+    private record Parsed(ImportRequest request,
+                          Map<String, Integer> schoolRowByCode,
+                          Map<String, Integer> studentRowByCode,
+                          Map<String, Integer> planRowByCode,
+                          Map<String, Integer> qualificationRowByStudent,
+                          Map<String, Integer> choiceRowByStudent) {
     }
 
     private static final class CsvImportFailure extends Exception {
