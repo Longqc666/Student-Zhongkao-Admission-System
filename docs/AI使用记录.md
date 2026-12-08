@@ -3,7 +3,7 @@
 | 项目 | 内容 |
 | --- | --- |
 | 文档编号 | AI-01 |
-| 版本 | v1.0 |
+| 版本 | v1.1 |
 | 日期 | 2026-12-08 |
 | 维护人 | 庞华杰（组长） |
 | 状态 | 持续记录 |
@@ -42,6 +42,7 @@
 | AI-19 | 2026-12-08 | 3.7 断言测试用例清单 | AI 辅助把 S1/S2 人工预期与任务书 12 项必测场景翻译成用例骨架（未执行、不含测试结果） | `docs/testdata/3.7_断言测试用例.md` | 待何奕佳核对并在代码落地后执行 | 何奕佳 |
 | AI-20 | 2026-12-08 | 第 3 周后端按 #49 表结构迁移 | AI 辅助把已有导入/投档/结转/对账实现从旧表名迁到 #49 的 `school`/`choice`/`admission_run` 等 14 张表，补 `V2__plan_no.sql` 与 H2 等价迁移 | `backend/`、`docs/第3周实现交接.md` | 已实测：`mvnw verify` 19 个测试通过、前端构建通过；**MySQL 生产迁移未在本机复测**，待彭靖毅复核 | 彭靖毅、庞华杰 |
 | AI-21 | 2026-12-08 | 第 3 周公共投档组件（#17） | AI 辅助生成 `domain.dto` / `domain.sort` 公共组件（RunParams、CandidateView、PlanRef、GradientLine、CandidateComparator、GradientBuckets、BatchPolicy）与 21 项单测；工程骨架、前端 Vitest 冒烟与 CI 在合并时复用 main 已有实现 | `backend/src/main/java/com/zhongkao/admission/domain/dto/`、`.../domain/sort/`、`backend/src/test/java/com/zhongkao/admission/domain/sort/SortComponentsTest.java` | 已实测：合并后后端 `mvnw verify` 全部测试通过、前端 `npm run build` / `npm run test:unit` 通过；公共组件签名与 `docs/接口清单.md` v0.1 §5.1～§5.7 逐项核对 | 庞延新（自测）、庞华杰（待评审） |
+| AI-22 | 2026-12-08 | CSV 导入接口与幂等（#22） | AI 辅助补齐 `multipart/form-data` 导入、六个 CSV 到内部模型的映射、`importRequestId` 幂等与 409 冲突，并补 `import_request` 表（V3）与集成测试 | `backend/src/main/java/com/zhongkao/admission/service/CsvImportService.java`、`web/CsvImportController.java`、`support/CsvReader.java`、`db/migration/V3__import_request.sql`、`CsvImportIntegrationTest` | 已实测：`mvnw verify` 42 个测试通过（含新增 CsvImportIntegrationTest）；本机启动后用 S1 六个 CSV 跑通只校验/正式导入/重复导入/换内容 409，写库与对账结果符合预期；#22 联调待练悦复核 | 练悦、庞华杰 |
 
 ## 3. 使用边界说明
 
@@ -65,3 +66,4 @@
 | v0.8 | 2026-12-08 | 补登 AI-19（3.7 断言测试用例骨架），编号顺延避开已占用的 AI-16～AI-18 | 何奕佳 |
 | v0.9 | 2026-12-08 | 补登 AI-20（后端按 #49 表结构迁移）；标注 MySQL 生产迁移待复测 | 庞华杰 |
 | v1.0 | 2026-12-08 | 合并 #60 时登记 AI-21（公共投档组件），编号顺延避开 AI-19/AI-20；工程骨架复用 main 已有实现 | 庞华杰 |
+| v1.1 | 2026-12-08 | 补登 AI-22（CSV 导入接口与幂等）；标注 #22 联调待练悦复核 | 庞华杰 |

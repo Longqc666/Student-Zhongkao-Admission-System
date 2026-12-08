@@ -4,6 +4,7 @@ import com.zhongkao.admission.service.ImportService;
 import com.zhongkao.admission.web.dto.ImportRequest;
 import com.zhongkao.admission.web.dto.ImportResult;
 import com.zhongkao.admission.web.dto.ValidationResponse;
+import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -18,12 +19,12 @@ public class ImportController {
         this.importService = importService;
     }
 
-    @PostMapping("/validate")
+    @PostMapping(value = "/validate", consumes = MediaType.APPLICATION_JSON_VALUE)
     public ValidationResponse validate(@RequestBody ImportRequest request) {
         return importService.validate(request);
     }
 
-    @PostMapping
+    @PostMapping(consumes = MediaType.APPLICATION_JSON_VALUE)
     public ImportResult imports(@RequestBody ImportRequest request) {
         return importService.importData(request);
     }
