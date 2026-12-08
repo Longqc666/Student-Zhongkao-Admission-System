@@ -3,7 +3,7 @@
 | 项目 | 内容 |
 | --- | --- |
 | 文档编号 | AI-01 |
-| 版本 | v1.2 |
+| 版本 | v1.3 |
 | 日期 | 2026-12-08 |
 | 维护人 | 庞华杰（组长） |
 | 状态 | 持续记录 |
@@ -45,6 +45,7 @@
 | AI-22 | 2026-12-08 | CSV 导入接口与幂等（#22） | AI 辅助补齐 `multipart/form-data` 导入、六个 CSV 到内部模型的映射、`importRequestId` 幂等与 409 冲突，并补 `import_request` 表（V3）与集成测试 | `backend/src/main/java/com/zhongkao/admission/service/CsvImportService.java`、`web/CsvImportController.java`、`support/CsvReader.java`、`db/migration/V3__import_request.sql`、`CsvImportIntegrationTest` | 已实测：`mvnw verify` 44 个测试通过（含 CsvImportIntegrationTest 的导入、V-08 与错误定位用例）；本机启动后用 S1 六个 CSV 跑通只校验/正式导入/重复导入/换内容 409，写库与对账结果符合预期；#22 联调待练悦复核 | 练悦、庞华杰 |
 | AI-23 | 2026-12-08 | CSV 导入接口与幂等（#22） | AI 辅助补齐 `multipart/form-data` 导入、六个 CSV 到内部模型的映射、`importRequestId` 幂等与 409 冲突，并补 `import_request` 表（V3）与集成测试 | `backend/src/main/java/com/zhongkao/admission/service/CsvImportService.java`、`web/CsvImportController.java`、`support/CsvReader.java`、`db/migration/V3__import_request.sql`、`CsvImportIntegrationTest` | 已实测：`mvnw verify` 42 个测试通过（含新增 CsvImportIntegrationTest）；本机启动后用 S1 六个 CSV 跑通只校验/正式导入/重复导入/换内容 409，写库与对账结果符合预期；#22 联调待练悦复核 | 练悦、庞华杰 |
 | AI-24 | 2026-12-08 | 可复现虚构数据生成器（#27） | Codex 辅助实现六个 CSV、生成清单及规则检查，执行本机复现和 H2 联调 | `scripts/generate_synthetic_data.py`、`scripts/test_generate_synthetic_data.py`、`scripts/README.md` | 已有本机命令与接口实测记录，待组员复核参数和测试结论 | 练悦（待复核） |
+| AI-25 | 2026-12-08 | 设计报告框架与 README 同步（#37） | Codex 辅助按任务书六整理目录与资料入口，并根据已合入代码和本机验证记录同步 README | `docs/设计报告.md`、`README.md` | 已检查本地链接，并核对导入复测与生成器记录，待组员评审 | 练悦（待复核） |
 
 ## 3. 使用边界说明
 
@@ -70,3 +71,4 @@
 | v1.0 | 2026-12-08 | 合并 #60 时登记 AI-21（公共投档组件），编号顺延避开 AI-19/AI-20；工程骨架复用 main 已有实现 | 庞华杰 |
 | v1.1 | 2026-12-08 | 补登 AI-22（CSV 导入接口与幂等）；标注 #22 联调待练悦复核 | 庞华杰 |
 | v1.2 | 2026-12-08 | 登记 AI-23（虚构数据生成器与本机验证） | 练悦（待复核） |
+| v1.3 | 2026-12-08 | 登记 AI-25（设计报告框架与 README 同步） | 练悦（待复核） |
