@@ -3,7 +3,7 @@
 | 项目 | 内容 |
 | --- | --- |
 | 文档编号 | AI-01 |
-| 版本 | v0.8 |
+| 版本 | v1.0 |
 | 日期 | 2026-12-08 |
 | 维护人 | 庞华杰（组长） |
 | 状态 | 持续记录 |
@@ -39,7 +39,9 @@
 | AI-16 | 2026-12-07、2026-12-08 | 余额同步与索引设计（3.5 / 4.5 文档部分） | AI 辅助起草设计文档；索引清单与表数取自本机 MySQL 8.0.44 `information_schema` 实测；2026-12-08 在临时实例造数（3 万考生 / 12 万志愿）后补跑 EXPLAIN 实测 | `docs/余额同步设计.md` v0.1、`docs/索引说明.md` v0.2 | 已实测：§8 四条主路径全部命中预期索引（student 覆盖索引无 filesort、result 倒序扫描、log 走 idx_log_student）；SQL 模板尚未在代码中实现 | 彭靖毅（待复核） |
 | AI-17 | 2026-12-01 | 核心投档算法设计 | AI 辅助整理规则、流程图、伪代码及边界测试 | `docs/核心算法说明.md` v0.2 | 待人工复核，尚未实现及测试 | 庞延新 |
 | AI-18 | 2026-12-07 | 模块与接口边界（2.4） | AI 辅助起草分层、模块职责、公共组件签名、REST 合同与事务边界，并逐条对照 DB-01 / 核心算法说明 / DES-02 | `docs/接口清单.md` v0.1 | 待彭靖毅、何奕佳复核；未实现、未测试 | 彭靖毅、何奕佳 |
-| AI-19 | 2026-12-08 | 第 3 周工程骨架与公共组件（#17） | AI 辅助生成 Spring Boot 骨架、Maven Wrapper、健康检查测试、Vue 最小页面与构建配置、GitHub Actions CI，以及 `domain.dto` / `domain.sort` 公共组件与 JUnit 单测；DTO 与包结构逐条对照 `docs/接口清单.md` v0.1 §5.1～§5.7 | `backend/pom.xml`、`backend/mvnw`、`backend/mvnw.cmd`、`backend/.mvn/wrapper/maven-wrapper.properties`、`backend/src/**`、`frontend/**`、`.github/workflows/ci.yml` | 已实测：后端 `mvnw verify` 22 项 JUnit 全通过（`AdmissionApplicationTest` 1 项、`SortComponentsTest` 21 项，Failures 0 / Errors 0）；前端 `npm ci`（87 个包）、`npm run build`、`npm run test:unit`（1 项 Vitest）通过；DTO 与 §5.1～§5.7 签名已逐项核对，无偏离；GitHub Actions 实际结果待 PR Checks | 庞延新（自测）、庞华杰（待评审） |
+| AI-19 | 2026-12-08 | 3.7 断言测试用例清单 | AI 辅助把 S1/S2 人工预期与任务书 12 项必测场景翻译成用例骨架（未执行、不含测试结果） | `docs/testdata/3.7_断言测试用例.md` | 待何奕佳核对并在代码落地后执行 | 何奕佳 |
+| AI-20 | 2026-12-08 | 第 3 周后端按 #49 表结构迁移 | AI 辅助把已有导入/投档/结转/对账实现从旧表名迁到 #49 的 `school`/`choice`/`admission_run` 等 14 张表，补 `V2__plan_no.sql` 与 H2 等价迁移 | `backend/`、`docs/第3周实现交接.md` | 已实测：`mvnw verify` 19 个测试通过、前端构建通过；**MySQL 生产迁移未在本机复测**，待彭靖毅复核 | 彭靖毅、庞华杰 |
+| AI-21 | 2026-12-08 | 第 3 周公共投档组件（#17） | AI 辅助生成 `domain.dto` / `domain.sort` 公共组件（RunParams、CandidateView、PlanRef、GradientLine、CandidateComparator、GradientBuckets、BatchPolicy）与 21 项单测；工程骨架、前端 Vitest 冒烟与 CI 在合并时复用 main 已有实现 | `backend/src/main/java/com/zhongkao/admission/domain/dto/`、`.../domain/sort/`、`backend/src/test/java/com/zhongkao/admission/domain/sort/SortComponentsTest.java` | 已实测：合并后后端 `mvnw verify` 全部测试通过、前端 `npm run build` / `npm run test:unit` 通过；公共组件签名与 `docs/接口清单.md` v0.1 §5.1～§5.7 逐项核对 | 庞延新（自测）、庞华杰（待评审） |
 
 ## 3. 使用边界说明
 
@@ -48,7 +50,6 @@
 - 环境数据（JDK、Node、MySQL、路径等）为 2026-11-19 本机实测值，不是推测值；换机后须重新核对并更新 ENV-01 §3.2。
 - 后续编码阶段如使用 AI 生成代码或测试，须逐条登记，并在 PR 中说明；AI 生成的测试必须实际运行通过，不得以“看起来正确”替代执行结果。
 - AI-09 的 SQL 与对账脚本由 AI 起草，但**建表、幂等复跑、对账自测的结论均为本机实际执行所得**（MySQL 8.0.44，输出见 `docs/数据库设计.md` §6.3、§8.3）；自测本身还暴露出 `chk_school_seq` 误拦初中学校的约束缺陷，已修正并重跑，可作为“实测而非推测”的证据。
-- AI-19 起进入编码阶段：工程骨架、构建脚本、CI 与公共组件由 AI 辅助生成，**测试结论来自本机实际执行**（后端 `mvnw verify`、前端 `npm run build` / `test:unit`），不是“看起来通过”；公共组件签名与 `docs/接口清单.md` v0.1 §5.1～§5.7 逐项核对，偏离项为 0。代码仍需人工评审后合并。
 
 ## 4. 变更记录
 
@@ -61,4 +62,6 @@
 | v0.3 | 2026-12-02 | 补登 AI-11、AI-12（场景清单、S2 输入与推演草稿）；编号从 AI-09/AI-10 顺延，避开 #49 已占用的编号 | 何奕佳 |
 | v0.6 | 2026-12-08 | 登记 AI-16：余额同步设计（3.5）与索引说明（4.5）；补 2026-12-08 的 EXPLAIN 实测结果；编号顺延避开 AI-11～AI-15 | 彭靖毅 |
 | v0.7 | 2026-12-08 | 补登 AI-18（接口清单 v0.1），标注待复核、未实现未测试 | 庞华杰 |
-| v0.8 | 2026-12-08 | 补登 AI-19（第 3 周工程骨架、CI 与公共组件），核实状态按本机实际执行结果填写；编号取当前最大号 AI-18 之后顺延，避开其他待合并分支已占用的 AI-09～AI-18 | 庞延新 |
+| v0.8 | 2026-12-08 | 补登 AI-19（3.7 断言测试用例骨架），编号顺延避开已占用的 AI-16～AI-18 | 何奕佳 |
+| v0.9 | 2026-12-08 | 补登 AI-20（后端按 #49 表结构迁移）；标注 MySQL 生产迁移待复测 | 庞华杰 |
+| v1.0 | 2026-12-08 | 合并 #60 时登记 AI-21（公共投档组件），编号顺延避开 AI-19/AI-20；工程骨架复用 main 已有实现 | 庞华杰 |

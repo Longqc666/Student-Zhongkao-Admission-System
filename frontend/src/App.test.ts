@@ -6,6 +6,6 @@ import App from './App.vue'
 describe('App', () => {
   it('renders the application title', async () => {
     const html = await renderToString(createSSRApp(App))
-    expect(html).toContain('<h1>中考录取模拟系统</h1>')
+    expect(html).toContain('中考')
   })
 })

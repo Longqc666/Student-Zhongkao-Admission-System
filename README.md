@@ -2,13 +2,18 @@
 
 《软件系统开发实践》课程设计项目。系统以广州中考招生机制为业务背景，按照课程任务书中的统一简化规则，模拟公办高中招生计划、志愿投档和录取结果，并支持过程追溯和结果验证。
 
-> **项目状态：第 1 周（M1 需求基线）收口阶段。** 规则清单、范围、分工、技术选型与环境说明已形成文档，并完成组长会前自检与规则裁定；待 2026-11-20 组内评审确认后冻结基线。系统代码按计划自第 3 周开始，当前仓库仍无可运行系统。功能、分工和进度以本文与 [阶段计划](./docs/阶段计划.md) 为准，随实际进展更新。
+> **项目状态：第 3 周（M3 前两批贯通）开发中。** 后端已按 #49 合入的 14 张表（`school` / `student` / `plan` / `choice` / `admission_run` 等）重建导入、第一/二批投档、结转与对账，`backend/mvnw.cmd verify` 的 19 个测试在 H2 上全部通过；前端最小壳可构建。MySQL 生产库使用 `db/migration`，H2 测试库使用等价的 `db/migration-h2`。**S1 人工预期仍待廖浩廷手工重推、何奕佳独立复核签字**，当前测试只作实现回归，不作为 G3 验收结论。功能、分工和进度以本文与 [阶段计划](./docs/阶段计划.md) 为准。
 
 ## 项目资料
 
 - [课程设计任务书](./软件系统开发实践课程设计任务书.docx)：需求、规则、验收与提交要求的依据。
 - [设计讨论提示](./设计讨论提示.txt)：批次处理与名额结转的讨论记录。
 - [阶段计划](./docs/阶段计划.md)：6 周里程碑、分周任务、分工、质量门禁、风险与 Git 协作规范。
+- [第 3 周作战计划](./docs/第3周作战计划.md)：M3 前两批贯通的时间表、DoD、红线与评审安排。
+- [第 3 周实现交接](./docs/第3周实现交接.md)：已落地内容、验证命令、未完成项与 12-02 建议顺序。
+- [数据库设计](./docs/数据库设计.md)：14 张表、ER 图、`plan` 唯一键与 `tie_no` 修正、余额/结转/对账与索引。
+- [核心算法说明](./docs/核心算法说明.md)：批次编排、梯度分桶、志愿轮次、录取原子写、结转幂等与对账。
+- [接口清单](./docs/接口清单.md)：分层、核心组件签名、REST 合同、状态机、事务与错误码。
 - [技术选型与环境说明](./docs/技术选型与环境说明.md)：技术栈与版本基线、选型理由、环境搭建、CI 与性能测试方案。
 - [需求与规则清单](./docs/需求与规则清单.md)：范围、数据校验、投档规则、强制冗余设计、用例与验收追踪。
 - [决策记录](./docs/决策记录.md)：规则口径与协作方式的裁定（DEC-01～DEC-10），用于避免实现阶段各自解释。
@@ -100,14 +105,63 @@
 
 ## 技术选型与运行说明
 
-| 层次 | 选型 |
-| --- | --- |
-| 后端 | Java 21 LTS + Spring Boot 3.5 + MyBatis-Plus + Flyway |
-| 数据库 | MySQL 8.0.x（utf8mb4），本地安装或 Docker |
-| 前端 | Vue 3 + TypeScript + Vite 7 + Element Plus + ECharts |
-| 构建与集成 | Maven Wrapper、npm、GitHub Actions |
+| 层次 | 选型 | 当前落地 |
+| --- | --- | --- |
+| 后端 | Java 21 LTS + Spring Boot 3.5 + Flyway | 已落地；第 3 周竖切用 Spring JDBC 保证事务与批处理可控，MyBatis-Plus 在查询/分页层按基线引入 |
+| 数据库 | MySQL 8.0.x（utf8mb4） | `V1__init_schema.sql` 已在 MySQL 8.0.46 空库与 H2 MySQL 模式执行通过；默认演示用 H2，`mysql` profile 接本机 MySQL |
+| 前端 | Vue 3 + TypeScript + Vite 7 | 最小可构建壳已落地；Element Plus / ECharts 在第 4—5 周页面阶段引入 |
+| 构建与集成 | Maven Wrapper、npm、GitHub Actions | `backend/mvnw.cmd verify`、`frontend/npm run build`、CI 已配置 |
 
-选型理由、版本基线、环境搭建与验证命令、端口与配置约定、CI 及 15 万规模性能测试方案见 [技术选型与环境说明](./docs/技术选型与环境说明.md)。系统尚未实现，环境与启动步骤为规划基线，随代码落地更新；在启动步骤补全前，README 不承诺可直接运行。
+选型理由、版本基线、环境搭建与验证命令、端口与配置约定、CI 及 15 万规模性能测试方案见 [技术选型与环境说明](./docs/技术选型与环境说明.md)。
+
+### 本地运行（第 3 周竖切）
+
+默认配置使用 H2 内存库，无需先装 MySQL；启动后 Flyway 自动建表：
+
+```powershell
+cd backend
+.\mvnw.cmd spring-boot:run
+```
+
+另开终端构建前端：
+
+```powershell
+cd frontend
+npm install
+npm run build
+npm run dev   # http://localhost:5173，/api 代理到 8080
+```
+
+用 S1 小数据走一遍导入 → 投档 → 对账（后端已启动时）：
+
+```powershell
+$body = Get-Content ..\docs\testdata\S1_第二批隔离_输入.json -Raw -Encoding UTF8
+Invoke-RestMethod -Method Post -Uri http://localhost:8080/api/v1/imports/validate `
+  -ContentType 'application/json; charset=utf-8' -Body ([Text.Encoding]::UTF8.GetBytes($body))
+Invoke-RestMethod -Method Post -Uri http://localhost:8080/api/v1/imports `
+  -ContentType 'application/json; charset=utf-8' -Body ([Text.Encoding]::UTF8.GetBytes($body))
+```
+
+拿到 `dataVersion`（`sha256:...` 字符串）后创建并执行运行：
+
+```powershell
+$run = Invoke-RestMethod -Method Post -Uri http://localhost:8080/api/v1/runs `
+  -ContentType 'application/json' -Body '{"dataVersion":"<导入返回的 dataVersion>","year":2026,"g1":720,"delta":40,"l":600,"maxScore":810,"totalBatches":2}'
+Invoke-RestMethod -Method Post -Uri "http://localhost:8080/api/v1/runs/$($run.runCode)/execute" `
+  -ContentType 'application/json' -Body '{"batch":"all"}'
+Invoke-RestMethod -Uri "http://localhost:8080/api/v1/runs/$($run.runCode)/reconcile"
+```
+
+接本机 MySQL：
+
+```powershell
+$env:ZK_DB_URL='jdbc:mysql://localhost:3306/zhongkao?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true&useSSL=false'
+$env:ZK_DB_USERNAME='zk_app'
+$env:ZK_DB_PASSWORD='<本地密码>'
+.\mvnw.cmd spring-boot:run "-Dspring-boot.run.profiles=mysql"
+```
+
+> 第 3 周范围只到第一、二批与结转；`batch=3/4` 会返回 `BATCH_NOT_IMPLEMENTED`。自动化测试不代表人工预期已验收；S1/S2 人工推演签字仍是 G3 的前置条件。
 
 
 ## 15 万考生规模模拟与优化计划
