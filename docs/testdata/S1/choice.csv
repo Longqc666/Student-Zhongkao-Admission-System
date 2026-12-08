@@ -1,0 +1,7 @@
+year,student_no,batch,seq,target_school_no
+2026,C01,2,1,S-A
+2026,C02,2,1,S-B
+2026,C02,2,2,S-A
+2026,C03,2,1,S-B
+2026,C04,2,1,S-A
+2026,C05,2,1,S-A
