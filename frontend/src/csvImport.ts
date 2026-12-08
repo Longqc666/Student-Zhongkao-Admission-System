@@ -1,3 +1,5 @@
+import { apiBase } from './api/client'
+
 export const csvFileNames = [
   'school.csv', 'student.csv', 'plan.csv', 'qualification.csv', 'choice.csv', 'rule_param.csv',
 ]
@@ -46,7 +48,7 @@ export async function submitCsvImport(
   form.append('importRequestId', requestId)
   for (const file of files) form.append('files[]', file)
 
-  const endpoint = dryRun ? '/api/v1/imports/validate' : '/api/v1/imports'
+  const endpoint = dryRun ? `${apiBase}/imports/validate` : `${apiBase}/imports`
   const response = await fetch(endpoint, { method: 'POST', body: form })
   const payload = await response.json().catch(() => null)
 

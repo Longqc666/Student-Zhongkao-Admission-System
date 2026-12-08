@@ -48,6 +48,8 @@
 | AI-25 | 2026-12-08 | 设计报告框架与 README 同步（#37） | Codex 辅助按任务书六整理目录与资料入口，并根据已合入代码和本机验证记录同步 README | `docs/设计报告.md`、`README.md` | 已检查本地链接，并核对导入复测与生成器记录，待组员评审 | 练悦（待复核） |
 | AI-26 | 2026-12-08 | 前端数据管理与 CSV 导入（#32） | Codex 辅助实现文件选择、只校验、错误定位、正式导入和数据版本刷新，编写前端测试并执行浏览器联调 | `frontend/src/App.vue`、`frontend/src/CsvImportPanel.vue`、`frontend/src/csvImport.ts`、`frontend/src/csvImport.test.ts` | 本机构建和 5 项前端测试通过，已在 Edge 和独立 H2 库复现 S1 缺文件、V-08 拦截和成功写入，待组员评审 | 练悦（待复核） |
 
+| AI-27 | 2026-12-08 | 前端骨架（路由、API 层、数据版本共享状态） | AI 辅助搭建 vue-router 路由与视图占位、抽 api/client 与共享类型、把数据版本表抽成组件并加导入时间列 | `frontend/src/router/*`、`frontend/src/api/client.ts`、`frontend/src/types/api.ts`、`frontend/src/stores/datasets.ts`、`frontend/src/components/DataVersionTable.vue`、`frontend/src/views/*` | 待何奕佳复核；本机 npm run build 与 7 项单测通过 | 何奕佳 |
+
 ## 3. 使用边界说明
 
 - 本周 AI 仅参与**文档整理、交叉检查、环境核查与任务登记**，未生成录取规则代码、测试结果或人工预期，因此不涉及“预期造假”风险。
@@ -73,4 +75,5 @@
 | v1.1 | 2026-12-08 | 补登 AI-22（CSV 导入接口与幂等）；标注 #22 联调待练悦复核 | 庞华杰 |
 | v1.2 | 2026-12-08 | 登记 AI-23（虚构数据生成器与本机验证） | 练悦（待复核） |
 | v1.3 | 2026-12-08 | 登记 AI-25（设计报告框架与 README 同步） | 练悦（待复核） |
+| v1.5 | 2026-12-08 | 登记 AI-27（前端骨架：路由、API 层、数据版本共享状态） | 何奕佳 |
 | v1.4 | 2026-12-08 | 登记 AI-26（前端数据管理与 CSV 导入） | 练悦（待复核） |
