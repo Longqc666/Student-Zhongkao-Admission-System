@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
+import CsvImportPanel from './CsvImportPanel.vue'
 
 interface Health {
   status: string
@@ -8,8 +9,7 @@ interface Health {
 }
 
 interface Dataset {
-  dataVersion: number
-  versionNo: number
+  dataVersion: string
   source: string
   studentCount: number
   highSchoolCount: number
@@ -19,20 +19,45 @@ interface Dataset {
 
 const health = ref<Health | null>(null)
 const datasets = ref<Dataset[]>([])
-const message = ref('正在检查后端…')
+const healthMessage = ref('正在检查后端…')
+const loadingDatasets = ref(false)
+const datasetError = ref('')
+let datasetFetch = 0
 
-async function refresh() {
-  message.value = '正在检查后端…'
+async function refreshDatasets() {
+  const fetchId = ++datasetFetch
+  loadingDatasets.value = true
+  datasetError.value = ''
   try {
-    const healthResponse = await fetch('/api/v1/health')
-    health.value = await healthResponse.json()
-    const dataResponse = await fetch('/api/v1/datasets')
-    datasets.value = await dataResponse.json()
-    message.value = '后端已连接'
+    const response = await fetch('/api/v1/datasets')
+    if (!response.ok) throw new Error(`HTTP ${response.status}`)
+    const result: Dataset[] = await response.json()
+    if (!Array.isArray(result)) throw new Error('返回的数据版本格式异常')
+    if (fetchId === datasetFetch) datasets.value = result
+  } catch (error) {
+    if (fetchId !== datasetFetch) return
+    const detail = error instanceof Error ? error.message : String(error)
+    datasetError.value = `数据版本刷新失败。 ${detail}`
+  } finally {
+    if (fetchId === datasetFetch) loadingDatasets.value = false
+  }
+}
+
+async function checkHealth() {
+  healthMessage.value = '正在检查后端…'
+  try {
+    const response = await fetch('/api/v1/health')
+    if (!response.ok) throw new Error(`HTTP ${response.status}`)
+    health.value = await response.json() as Health
+    healthMessage.value = health.value.status === 'UP' ? '后端已连接' : `后端状态 ${health.value.status}`
   } catch (error) {
     health.value = null
-    message.value = `后端未连接：${error instanceof Error ? error.message : String(error)}`
+    healthMessage.value = `后端未连接。 ${error instanceof Error ? error.message : String(error)}`
   }
+}
+
+function refresh() {
+  return Promise.all([checkHealth(), refreshDatasets()])
 }
 
 onMounted(refresh)
@@ -42,32 +67,31 @@ onMounted(refresh)
   <main class="page">
     <header class="hero">
       <div>
-        <p class="eyebrow">软件系统开发实践 · 第 3 周</p>
         <h1>简化广州中考公办高中录取模拟系统</h1>
-        <p class="subtitle">
-          当前版本提供“导入 → 第一/二批投档 → 结转 → 对账”的最小竖切，第三、四批与完整页面按计划在第 4—5 周实现。
+        <p class="status" :class="{ ok: health?.status === 'UP' }" role="status">
+          {{ healthMessage }}<template v-if="health?.version"> · {{ health.version }}</template>
         </p>
       </div>
-      <button @click="refresh">刷新状态</button>
+      <button type="button" :disabled="loadingDatasets" @click="refresh">刷新状态</button>
     </header>
 
-    <section class="grid">
-      <article class="card">
-        <h2>后端状态</h2>
-        <p class="status" :class="{ ok: health, bad: !health }">{{ message }}</p>
-        <pre v-if="health">{{ JSON.stringify(health, null, 2) }}</pre>
-      </article>
+    <CsvImportPanel @imported="refreshDatasets" />
 
-      <article class="card">
-        <h2>数据版本</h2>
-        <p v-if="datasets.length === 0" class="muted">暂无数据。先用 S1 JSON 调用导入接口。</p>
-        <table v-else>
+    <section class="card" aria-labelledby="dataset-title">
+      <h2 id="dataset-title">数据版本</h2>
+      <p v-if="loadingDatasets" class="muted" role="status">正在读取数据版本…</p>
+      <p v-if="datasetError" class="error" role="alert">{{ datasetError }}</p>
+      <p v-if="!datasets.length && !loadingDatasets && !datasetError" class="muted">
+        暂无数据版本。正式导入后将在此显示。
+      </p>
+      <div v-if="datasets.length" class="table-container">
+        <table>
           <thead>
-            <tr><th>版本</th><th>来源</th><th>考生</th><th>高中</th><th>计划</th></tr>
+            <tr><th scope="col">版本</th><th scope="col">来源</th><th scope="col">考生</th><th scope="col">高中</th><th scope="col">计划</th></tr>
           </thead>
           <tbody>
             <tr v-for="dataset in datasets" :key="dataset.dataVersion">
-              <td>{{ dataset.versionNo }}</td>
+              <td><code class="version">{{ dataset.dataVersion }}</code></td>
               <td>{{ dataset.source }}</td>
               <td>{{ dataset.studentCount }}</td>
               <td>{{ dataset.highSchoolCount }}</td>
@@ -75,67 +99,45 @@ onMounted(refresh)
             </tr>
           </tbody>
         </table>
-      </article>
-
-      <article class="card wide">
-        <h2>接口速查</h2>
-        <ul>
-          <li><code>POST /api/v1/imports/validate</code> 导入 dry-run</li>
-          <li><code>POST /api/v1/imports</code> 全量导入</li>
-          <li><code>POST /api/v1/runs</code> 创建运行</li>
-          <li><code>POST /api/v1/runs/{runCode}/execute</code> 执行 <code>{"batch":"all"}</code></li>
-          <li><code>GET /api/v1/runs/{runCode}/balances</code> 余额</li>
-          <li><code>GET /api/v1/runs/{runCode}/transfers</code> 结转流水</li>
-          <li><code>GET /api/v1/runs/{runCode}/reconcile</code> 对账</li>
-        </ul>
-      </article>
+      </div>
     </section>
+
+    <details class="card">
+      <summary>接口速查</summary>
+      <ul>
+        <li><code>POST /api/v1/imports/validate</code> 只校验</li>
+        <li><code>POST /api/v1/imports</code> 正式导入</li>
+        <li><code>POST /api/v1/runs</code> 创建运行</li>
+        <li><code>POST /api/v1/runs/{runCode}/execute</code> 执行 <code>{"batch":"all"}</code></li>
+        <li><code>GET /api/v1/runs/{runCode}/balances</code> 余额</li>
+        <li><code>GET /api/v1/runs/{runCode}/transfers</code> 结转流水</li>
+        <li><code>GET /api/v1/runs/{runCode}/reconcile</code> 对账</li>
+      </ul>
+    </details>
   </main>
 </template>
 
 <style scoped>
 .page {
-  max-width: 1120px;
+  max-width: 1040px;
   margin: 0 auto;
-  padding: 40px 24px 64px;
+  padding: 36px 24px 64px;
+  display: grid;
+  gap: 16px;
 }
 
 .hero {
   display: flex;
   justify-content: space-between;
-  gap: 24px;
-  align-items: flex-start;
-  margin-bottom: 28px;
-}
-
-.eyebrow {
-  margin: 0 0 8px;
-  color: #2563eb;
-  font-size: 13px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
+  align-items: center;
+  gap: 16px;
+  padding-bottom: 4px;
 }
 
 h1 {
   margin: 0;
-  font-size: 32px;
+  font-size: clamp(22px, 3vw, 32px);
   line-height: 1.25;
-}
-
-.subtitle {
-  margin: 12px 0 0;
-  color: #475569;
-  max-width: 760px;
-}
-
-.grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 16px;
-}
-
-.wide {
-  grid-column: 1 / -1;
 }
 
 h2 {
@@ -144,19 +146,24 @@ h2 {
 }
 
 .status {
-  font-weight: 700;
+  margin: 8px 0 0;
+  color: #475569;
 }
 
 .status.ok {
   color: #15803d;
 }
 
-.status.bad {
-  color: #b91c1c;
+.error {
+  color: #991b1b;
 }
 
 .muted {
-  color: #64748b;
+  color: #475569;
+}
+
+.table-container {
+  overflow: auto;
 }
 
 table {
@@ -167,32 +174,32 @@ table {
 
 th,
 td {
-  text-align: left;
   padding: 8px 6px;
   border-bottom: 1px solid #e5e7eb;
+  text-align: left;
 }
 
-ul {
-  margin: 0;
-  padding-left: 20px;
-  line-height: 1.9;
+th {
+  white-space: nowrap;
 }
 
-code {
-  background: #eef2ff;
-  color: #3730a3;
-  padding: 1px 5px;
-  border-radius: 4px;
-  font-size: 13px;
+.version {
+  overflow-wrap: anywhere;
 }
 
-@media (max-width: 760px) {
-  .hero {
-    flex-direction: column;
+summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+@media (max-width: 640px) {
+  .page {
+    padding: 20px 14px 48px;
   }
 
-  .grid {
-    grid-template-columns: 1fr;
+  .hero {
+    flex-direction: column;
+    align-items: flex-start;
   }
 }
 </style>
