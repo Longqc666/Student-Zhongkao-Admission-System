@@ -1,0 +1,12 @@
+spring:
+  datasource:
+    url: ${ZK_DB_URL:jdbc:mysql://localhost:3306/zhongkao?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true&useSSL=false}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    username: ${ZK_DB_USERNAME:zk_app}
+    password: ${ZK_DB_PASSWORD:}
+  h2:
+    console:
+      enabled: false
+  flyway:
+    enabled: true
+    locations: classpath:db/migration

@@ -1,0 +1,40 @@
+{
+  "source": "S1",
+  "year": 2026,
+  "g1": 720,
+  "delta": 40,
+  "l": 600,
+  "maxScore": 810,
+  "highSchools": [
+    {"code": "S-A", "name": "A 中学", "type": "示范性公办高中", "admitBatch": 3, "totalPlan": 8, "selfEnrollQualified": false},
+    {"code": "S-B", "name": "B 中学", "type": "示范性公办高中", "admitBatch": 3, "totalPlan": 4, "selfEnrollQualified": false}
+  ],
+  "juniorSchools": [
+    {"code": "J-甲", "name": "甲初中"},
+    {"code": "J-乙", "name": "乙初中"}
+  ],
+  "students": [
+    {"code": "C01", "name": "甲生一", "juniorCode": "J-甲", "totalScore": 690, "tieNo": 3},
+    {"code": "C02", "name": "甲生二", "juniorCode": "J-甲", "totalScore": 710, "tieNo": 2},
+    {"code": "C03", "name": "甲生三", "juniorCode": "J-甲", "totalScore": 730, "tieNo": 1},
+    {"code": "C04", "name": "乙生一", "juniorCode": "J-乙", "totalScore": 705, "tieNo": 4},
+    {"code": "C05", "name": "乙生二", "juniorCode": "J-乙", "totalScore": 675, "tieNo": 5}
+  ],
+  "plans": [
+    {"code": "P-A-甲", "year": 2026, "schoolCode": "S-A", "batch": 2, "category": "名额分配", "juniorCode": "J-甲", "initialQuota": 1, "controlLine": 600},
+    {"code": "P-A-乙", "year": 2026, "schoolCode": "S-A", "batch": 2, "category": "名额分配", "juniorCode": "J-乙", "initialQuota": 3, "controlLine": 600},
+    {"code": "P-B-甲", "year": 2026, "schoolCode": "S-B", "batch": 2, "category": "名额分配", "juniorCode": "J-甲", "initialQuota": 1, "controlLine": 700},
+    {"code": "P-B-乙", "year": 2026, "schoolCode": "S-B", "batch": 2, "category": "名额分配", "juniorCode": "J-乙", "initialQuota": 1, "controlLine": 700},
+    {"code": "P-A-3", "year": 2026, "schoolCode": "S-A", "batch": 3, "category": "统招", "initialQuota": 4},
+    {"code": "P-B-3", "year": 2026, "schoolCode": "S-B", "batch": 3, "category": "统招", "initialQuota": 2}
+  ],
+  "qualifications": [],
+  "volunteers": [
+    {"studentCode": "C01", "year": 2026, "batch": 2, "seq": 1, "schoolCode": "S-A"},
+    {"studentCode": "C02", "year": 2026, "batch": 2, "seq": 1, "schoolCode": "S-B"},
+    {"studentCode": "C02", "year": 2026, "batch": 2, "seq": 2, "schoolCode": "S-A"},
+    {"studentCode": "C03", "year": 2026, "batch": 2, "seq": 1, "schoolCode": "S-B"},
+    {"studentCode": "C04", "year": 2026, "batch": 2, "seq": 1, "schoolCode": "S-A"},
+    {"studentCode": "C05", "year": 2026, "batch": 2, "seq": 1, "schoolCode": "S-A"}
+  ]
+}
