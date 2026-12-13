@@ -50,6 +50,8 @@
 
 | AI-27 | 2026-12-08 | 前端骨架（路由、API 层、数据版本共享状态） | AI 辅助搭建 vue-router 路由与视图占位、抽 api/client 与共享类型、把数据版本表抽成组件并加导入时间列 | `frontend/src/router/*`、`frontend/src/api/client.ts`、`frontend/src/types/api.ts`、`frontend/src/stores/datasets.ts`、`frontend/src/components/DataVersionTable.vue`、`frontend/src/views/*` | 待何奕佳复核；本机 npm run build 与 7 项单测通过 | 何奕佳 |
 
+| AI-29 | 2026-12-13 | 前端查询与统计页（4.6 / 4.7 页面部分） | AI 辅助实现 runs API 封装、查询页筛选、统计页聚合（最低分与末位考生分开计算）与分数分布 | `frontend/src/api/runs.ts`、`frontend/src/stats.ts`、`frontend/src/views/QueryView.vue`、`frontend/src/views/StatsView.vue` | 待何奕佳复核；本机 npm run build 与 13 项单测通过 | 何奕佳 |
+
 ## 3. 使用边界说明
 
 - 本周 AI 仅参与**文档整理、交叉检查、环境核查与任务登记**，未生成录取规则代码、测试结果或人工预期，因此不涉及“预期造假”风险。
@@ -75,5 +77,6 @@
 | v1.1 | 2026-12-08 | 补登 AI-22（CSV 导入接口与幂等）；标注 #22 联调待练悦复核 | 庞华杰 |
 | v1.2 | 2026-12-08 | 登记 AI-23（虚构数据生成器与本机验证） | 练悦（待复核） |
 | v1.3 | 2026-12-08 | 登记 AI-25（设计报告框架与 README 同步） | 练悦（待复核） |
+| v1.6 | 2026-12-13 | 登记 AI-29（查询页与统计页）；AI-28 预留给 S2 断言测试分支 | 何奕佳 |
 | v1.5 | 2026-12-08 | 登记 AI-27（前端骨架：路由、API 层、数据版本共享状态） | 何奕佳 |
 | v1.4 | 2026-12-08 | 登记 AI-26（前端数据管理与 CSV 导入） | 练悦（待复核） |
