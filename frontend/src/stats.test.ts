@@ -88,3 +88,24 @@ describe('distribution', () => {
     expect(bands[bands.length - 1]).toEqual({ label: '低于 600', count: 1 })
   })
 })
+
+describe('distribution 参数与截断档', () => {
+  it('G1 与 L 不能被 Δ 整除时补一个截断档', () => {
+    const bands = distribution([500, 495, 480], 712, 40, 492)
+    const labels = bands.map((band) => band.label)
+
+    expect(labels).toContain('第 1 梯度（≥ 712）')
+    expect(labels).toContain('第 6 梯度（≥ 512）')
+    expect(labels).toContain('第 7 梯度（≥ 492）')
+    expect(labels[labels.length - 1]).toBe('低于 492')
+
+    const counts = Object.fromEntries(bands.map((band) => [band.label, band.count]))
+    expect(counts['第 7 梯度（≥ 492）']).toBe(2)
+    expect(counts['低于 492']).toBe(1)
+  })
+
+  it('Δ 为 0 或负数时返回空分档，不进入无界循环', () => {
+    expect(distribution([700], 720, 0, 600)).toEqual([])
+    expect(distribution([700], 720, -40, 600)).toEqual([])
+  })
+})

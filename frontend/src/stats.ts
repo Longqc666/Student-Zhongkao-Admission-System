@@ -72,33 +72,54 @@ export function summarize(
   }
 }
 
-/** 按任务书梯度分档统计录取人数；低于 L 的分数单独归入"低于控制线"。 */
+/** 按任务书梯度分档统计录取人数；低于 L 的分数单独归入"低于控制线"。
+ *
+ * 分档规则（任务书三.1）：第一档 ≥ G1，之后每档下降 Δ，最后一档截至 L。
+ * 当 (G1 - L) 不能被 Δ 整除时，最后一档是截断档，下界固定为 L，
+ * 例如 G1=712、Δ=40、L=492 时最后一档是 492–511，不能漏掉。
+ * Δ ≤ 0 属于非法参数（V-02），此时直接返回空分档，交由页面提示，避免无界循环。
+ */
 export function distribution(
   scores: readonly number[],
   g1: number,
   delta: number,
   l: number,
 ): DistributionBand[] {
-  const bands: DistributionBand[] = []
-  let line = g1
-  let index = 1
-  while (line >= l) {
-    bands.push({ label: `第 ${index} 梯度（≥ ${line}）`, count: 0 })
-    line -= delta
-    index += 1
+  if (!Number.isFinite(g1) || !Number.isFinite(delta) || !Number.isFinite(l) || delta <= 0) {
+    return []
   }
-  bands.push({ label: `低于 ${l}`, count: 0 })
+
+  const bands: Array<DistributionBand & { lower: number }> = []
+  let index = 0
+  while (g1 - index * delta > l) {
+    const lower = Math.max(g1 - index * delta, l)
+    bands.push({ label: `第 ${index + 1} 梯度（≥ ${lower}）`, count: 0, lower })
+    index += 1
+    if (lower === l) break
+  }
+  // 截断档：最后一档下界还没到 L，补一档 492–511 这种不足 Δ 的区间
+  if (bands.length && bands[bands.length - 1].lower > l) {
+    bands.push({ label: `第 ${bands.length + 1} 梯度（≥ ${l}）`, count: 0, lower: l })
+  }
+
+  const result: DistributionBand[] = bands.map(({ label, count }) => ({ label, count }))
+  result.push({ label: `低于 ${l}`, count: 0 })
 
   for (const score of scores) {
     if (score < l) {
-      bands[bands.length - 1].count += 1
+      result[result.length - 1].count += 1
       continue
     }
-    const bandIndex = score >= g1 ? 0 : Math.ceil((g1 - score) / delta)
-    const target = Math.min(bandIndex, bands.length - 2)
-    bands[target].count += 1
+    let target = 0
+    for (let i = 0; i < bands.length; i += 1) {
+      if (score >= bands[i].lower) {
+        target = i
+        break
+      }
+    }
+    result[target].count += 1
   }
-  return bands
+  return result
 }
 
 export function formatRate(rate: number | null): string {

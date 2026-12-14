@@ -4,7 +4,7 @@
 import { computed, ref } from 'vue'
 import { runs } from '../api/runs'
 import { formatRate, summarize } from '../stats'
-import type { AdmissionView, BalanceView } from '../types/api'
+import type { AdmissionView, BalanceView, RunView } from '../types/api'
 
 const runCode = ref(localStorage.getItem('zk.runCode') ?? '')
 const g1 = ref(720)
@@ -14,9 +14,20 @@ const loading = ref(false)
 const error = ref('')
 const admissions = ref<AdmissionView[]>([])
 const balances = ref<BalanceView[]>([])
+const run = ref<RunView | null>(null)
 const loaded = ref(false)
 
-const summary = computed(() => summarize(admissions.value, balances.value, g1.value, delta.value, l.value))
+const paramError = computed(() => {
+  if (!Number.isFinite(delta.value) || delta.value <= 0) return '梯度间隔必须大于 0，请检查运行参数。'
+  if (!Number.isFinite(g1.value) || !Number.isFinite(l.value) || g1.value < l.value) {
+    return '第一梯度线必须不低于最低控制线。'
+  }
+  return ''
+})
+
+const summary = computed(() => (paramError.value ? null : summarize(
+  admissions.value, balances.value, g1.value, delta.value, l.value,
+)))
 
 async function load() {
   const code = runCode.value.trim()
@@ -28,14 +39,24 @@ async function load() {
   error.value = ''
   loaded.value = false
   try {
-    const [admissionResult, balanceResult] = await Promise.all([runs.admissions(code), runs.balances(code)])
+    const [admissionResult, balanceResult, runResult] = await Promise.all([
+      runs.admissions(code),
+      runs.balances(code),
+      runs.get(code),
+    ])
     admissions.value = admissionResult
     balances.value = balanceResult
+    run.value = runResult
+    // 参数以运行记录为准，避免页面默认值与实际运行不一致
+    g1.value = runResult.g1
+    delta.value = runResult.delta
+    l.value = runResult.l
     loaded.value = true
     localStorage.setItem('zk.runCode', code)
   } catch (cause) {
     admissions.value = []
     balances.value = []
+    run.value = null
     error.value = cause instanceof Error ? cause.message : String(cause)
   } finally {
     loading.value = false
@@ -62,8 +83,14 @@ async function load() {
     </div>
 
     <p v-if="error" class="error" role="alert">{{ error }}</p>
+    <p v-if="paramError" class="error" role="alert">{{ paramError }}</p>
 
-    <template v-if="loaded">
+    <p v-if="run" class="muted">
+      运行 {{ run.runCode }} · 状态 {{ run.status }} · 数据版本 {{ run.dataVersion }} ·
+      参数 G₁={{ run.g1 }}、Δ={{ run.delta }}、L={{ run.l }}（已按运行记录填入，可临时调整）
+    </p>
+
+    <template v-if="loaded && summary">
       <dl class="cards">
         <div><dt>计划数</dt><dd>{{ summary.planCount }}</dd></div>
         <div><dt>有效名额</dt><dd>{{ summary.totalQuota }}</dd></div>
