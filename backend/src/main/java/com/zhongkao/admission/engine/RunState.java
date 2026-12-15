@@ -142,6 +142,10 @@ public final class RunState implements AdmissionWriter {
         skipLogs.add(new SkipLog(candidate.id(), batch, seq, planId, schoolId, reasonCode, remainBefore));
     }
 
+    public void skipStudent(long studentId, int batch, ReasonCode reasonCode) {
+        skipLogs.add(new SkipLog(studentId, batch, null, null, null, reasonCode, null));
+    }
+
     public boolean hasTransfer(long sourcePlanId, long targetPlanId) {
         return transferKeys.contains(transferKey(sourcePlanId, targetPlanId));
     }
