@@ -61,6 +61,8 @@
 | AI-36 | 2026-12-15 | 第二批边界与隔离回归测试（隔离反证、同分序号、控制线边界、T-09 空结果与不足额、前批已录排除、一人一条录取）、S3 案例二独立复核、PR #77 复核意见 | AI 辅助起草 JUnit 测试与文档表格；本地 JDK 21 实际执行测试 | `backend/src/test/java/com/zhongkao/admission/engine/SecondBatchRulesTest.java`、`docs/testdata/S3_case2/README.md`、`docs/第4周四批复核意见_廖浩廷.md` | `./mvnw test -Dtest="SecondBatchS1Test,SecondBatchRulesTest"` 9 条通过；案例二独立复核与庞延新台账、系统实测差异 0 处 | 廖浩廷 |
 | AI-37 | 2026-12-15 | S2 四批贯通人工复核与庞延新三、四批记录核对（#15） | AI 辅助按 S2 原始输入独立复算四批台账、核对 TD-S2-02 的 35 行台账与 16 条断言，并起草复核记录；对照系统实测（FourBatchIntegrationTest） | `docs/testdata/S2_四批贯通_独立复核_廖浩廷.md`、`docs/testdata/S2_第三四批推演_复核表_庞延新.md` | 业务结果与 TD-S2-02 v0.1 一致（差异 0 处）；记录/口径差异 4 处（C17 日志、原因码命名、庞记录 B4/C2 附注），均为表述层不影响结果；待何奕佳本人重推、庞延新更正后升 v1.0 | 廖浩廷 |
 | AI-38 | 2026-12-13 | 设计报告阶段完善（#40） | Codex 辅助核对任务书、代码、PR 及组员已有记录，撰写阶段报告，执行 S1 浏览器联调、前两批运行和本机回归 | `docs/设计报告.md`、`docs/images/data-import-v08.png`、`docs/images/data-import-s1.png` | 实测后端 44 项及前端 7 项通过，S1 对账 0 差异，报告待组员评审；全量性能及贡献占比待确认 | 练悦（待复核） |
+| AI-39 | 2026-12-15 | 滑档案例一（#34） | AI 辅助构造 S3_case1 输入、对照页面入口、案例测试与原因说明，并用本机 H2 + Vite 实际运行截图 | `docs/testdata/S3_case1/`、`backend/src/test/java/com/zhongkao/admission/Case1IntegrationTest.java`、`frontend/src/views/CaseView.vue`、`frontend/src/api/caseComparison.ts`、`docs/images/case1-before-after.png`、`scripts/capture_case_screenshots.mjs` | 本机 `mvnw verify` 全量通过、前端构建/单测通过；A/B 只差 S03 两条第三批志愿，系统输出与 [案例一 README](./testdata/S3_case1/README.md) 一致；**人工预期与独立复核待庞华杰、何奕佳按 DEC-10 补签** | 庞华杰、何奕佳（待人工复核） |
+| AI-40 | 2026-12-15 | 使用与部署、交付收尾（#41 / #43 / #20 证据整理） | AI 辅助编写部署说明、交付核对清单、Release 文案，核对 #20/#12/#13/#17/#18/#26 的仓库证据，更新 README 与 AI 记录 | `docs/使用与部署.md`、`docs/交付核对清单.md`、`docs/RELEASE_v1.0.md`、`README.md`、`docs/AI使用记录.md` | 本机实测：后端 62 项测试（1 项跳过）、前端 24 项单测与构建通过；部署文档按 H2 快速流程核对。M2 评审记录、最终贡献比例与人工签字不由 AI 代填 | 庞华杰（待复核） |
 
 ## 3. 使用边界说明
 
@@ -99,3 +101,5 @@
 | v1.13 | 2026-12-15 | 登记 AI-33（四批执行前端接入） | 何奕佳 |
 | v1.14 | 2026-12-13 | 登记 AI-38（设计报告阶段完善与本机验证） | 练悦（待复核） |
 | v1.15 | 2026-12-13 | 登记 AI-28（S2 引擎断言与前两批执行记录） | 何奕佳 |
+| v1.16 | 2026-12-15 | 登记 AI-39（滑档案例一数据、页面、测试与截图）；标注人工预期待签 | 庞华杰（待复核） |
+| v1.17 | 2026-12-15 | 登记 AI-40（使用与部署、交付核对、Release 文案与 README 同步）；核对最终测试计数 | 庞华杰（待复核） |

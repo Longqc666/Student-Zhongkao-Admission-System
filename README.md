@@ -1,8 +1,8 @@
-# 简化广州中考公办高中录取模拟系统
+﻿# 简化广州中考公办高中录取模拟系统
 
 《软件系统开发实践》课程设计项目。系统以广州中考招生机制为业务背景，按照课程任务书中的统一简化规则，模拟公办高中招生计划、志愿投档和录取结果，并支持过程追溯和结果验证。
 
-> **项目状态（2026-12-08）**。CSV 导入与校验、第一和第二批投档、名额结转及对账已有实现。MySQL 使用 `db/migration`，H2 测试库使用 `db/migration-h2`。本机 H2 验证通过 44 项自动化测试，并确认异常整批不写库、错误响应可定位到 CSV 行。第三、第四批完整运行及阶段验收以实际运行和人工复核记录为准。 [#22 复测记录](https://github.com/Longqc666/Student-Zhongkao-Admission-System/issues/22#issuecomment-7511583391)
+> **项目状态（2026-12-15）**。CSV 导入与校验、四批投档、名额结转与对账、结果查询/统计/导出、两个滑档对照案例均已实现。MySQL 使用 `db/migration`，H2 使用 `db/migration-h2`；后端 62 项自动化测试（1 项跳过）、前端 24 项单测与构建通过。首次使用请读 [使用与部署](./docs/使用与部署.md)，交付材料与待办见 [交付核对清单](./docs/交付核对清单.md)。15 万规模目前完成两批运行实测，四批完整规模待复测。 [#22 复测记录](https://github.com/Longqc666/Student-Zhongkao-Admission-System/issues/22#issuecomment-7511583391)
 
 ## 项目资料
 
@@ -12,6 +12,10 @@
 - [阶段计划](./docs/阶段计划.md)：6 周里程碑、分周任务、分工、质量门禁、风险与 Git 协作规范。
 - [第 3 周作战计划](./docs/第3周作战计划.md)：M3 前两批贯通的时间表、DoD、红线与评审安排。
 - [第 3 周实现交接](./docs/第3周实现交接.md)：已落地内容、验证命令、未完成项与 12-02 建议顺序。
+- [使用与部署](./docs/使用与部署.md)：新成员从零启动、S2 样例四批流程、MySQL 配置、已知限制。
+- [交付核对清单](./docs/交付核对清单.md)：任务书最终提交清单、材料目录、测试基线与待人工确认项。
+- [Release v1.0 说明](./docs/RELEASE_v1.0.md)：版本内容、验证摘要与限制。
+- [滑档案例一](./docs/testdata/S3_case1/README.md)、[滑档案例二](./docs/testdata/S3_case2/README.md)：数据、截图、规则推演与对照结论。
 - [数据库设计](./docs/数据库设计.md)：14 张表、ER 图、`plan` 唯一键与 `tie_no` 修正、余额/结转/对账与索引。
 - [核心算法说明](./docs/核心算法说明.md)：批次编排、梯度分桶、志愿轮次、录取原子写、结转幂等与对账。
 - [接口清单](./docs/接口清单.md)：分层、核心组件签名、REST 合同、状态机、事务与错误码。
@@ -108,10 +112,10 @@
 
 | 层次 | 选型 | 当前落地 |
 | --- | --- | --- |
-| 后端 | Java 21 LTS + Spring Boot 3.5 + Flyway | 已落地；第 3 周竖切用 Spring JDBC 保证事务与批处理可控，MyBatis-Plus 在查询/分页层按基线引入 |
-| 数据库 | MySQL 8.0.x（utf8mb4） | `V1__init_schema.sql` 已在 MySQL 8.0.46 空库与 H2 MySQL 模式执行通过；默认演示用 H2，`mysql` profile 接本机 MySQL |
-| 前端 | Vue 3 + TypeScript + Vite 7 | 最小可构建壳已落地；Element Plus / ECharts 在第 4—5 周页面阶段引入 |
-| 构建与集成 | Maven Wrapper、npm、GitHub Actions | `backend/mvnw.cmd verify`、`frontend/npm run build`、CI 已配置 |
+| 后端 | Java 21 LTS + Spring Boot 3.5 + Spring JDBC + Flyway | 已落地；Controller/Service/引擎/Repository 分层，事务内完成批次执行、结转与对账；当前未引入 MyBatis-Plus |
+| 数据库 | MySQL 8.0.x（utf8mb4） | `V1`～`V4` 迁移已在 MySQL 8.0.46 空库与 H2 MySQL 模式执行通过；默认演示用 H2，`mysql` profile 接本机 MySQL |
+| 前端 | Vue 3 + TypeScript + Vue Router + Vite 7 | 数据管理、投档执行、结果查询、统计导出、滑档对照五个页面已落地；当前使用原生 CSS，未引入 Element Plus / ECharts |
+| 构建与集成 | Maven Wrapper、npm、GitHub Actions | 后端 `verify`、前端构建与 Vitest 已在 CI 配置；本机与 CI 均可复现 |
 
 选型理由、版本基线、环境搭建与验证命令、端口与配置约定、CI 及 15 万规模性能测试方案见 [技术选型与环境说明](./docs/技术选型与环境说明.md)。
 
@@ -162,12 +166,12 @@ $env:ZK_DB_PASSWORD='<本地密码>'
 .\mvnw.cmd spring-boot:run "-Dspring-boot.run.profiles=mysql"
 ```
 
-> 第 3 周范围只到第一、二批与结转；`batch=3/4` 会返回 `BATCH_NOT_IMPLEMENTED`。自动化测试不代表人工预期已验收；S1/S2 人工推演签字仍是 G3 的前置条件。
+> 运行范围可选两批或四批；默认演示数据见 `docs/testdata/`。自动化测试不能替代人工预期、独立复核与验收签字，当前待人工确认项见 [交付核对清单](./docs/交付核对清单.md)。
 
 
 ## 15 万考生规模模拟与优化计划
 
-本组以约 15 万名虚构考生的完整投档模拟为规模目标。现有脚本已生成 500 所初中、150 所高中和 15 万名考生的数据，并通过本机导入接口的只校验。全量正式导入、四批投档、余额对账和性能数据待端到端压测后记录。 [CSV 生成器与复现说明](./scripts/README.md)
+本组以约 15 万名虚构考生的完整投档模拟为规模目标。现有脚本已生成 500 所初中、150 所高中和 15 万名考生的数据，并通过本机导入接口的只校验。2026-12-15 的两批运行实测端到端约 183 秒、对账 0 差异，详见 [性能测试报告](./docs/性能测试报告.md)；四批完整规模仍待复测。 [CSV 生成器与复现说明](./scripts/README.md)
 
 ### 设计与实现重点
 
