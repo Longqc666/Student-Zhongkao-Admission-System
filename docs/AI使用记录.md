@@ -50,7 +50,7 @@
 
 | AI-27 | 2026-12-08 | 前端骨架（路由、API 层、数据版本共享状态） | AI 辅助搭建 vue-router 路由与视图占位、抽 api/client 与共享类型、把数据版本表抽成组件并加导入时间列 | `frontend/src/router/*`、`frontend/src/api/client.ts`、`frontend/src/types/api.ts`、`frontend/src/stores/datasets.ts`、`frontend/src/components/DataVersionTable.vue`、`frontend/src/views/*` | 待何奕佳复核；本机 npm run build 与 7 项单测通过 | 何奕佳 |
 
-| AI-35 | 2026-12-15 | 第三、第四批统一投档、联调及滑档案例二（#24、#25、#31、#35） | Codex 辅助实现批次编排、投档日志、V4 迁移、S2 回归和案例 A/B 的 CSV、对照页面与记录 | `backend/`、`frontend/src/views/CaseView.vue`、`docs/testdata/S3_case2/`、`docs/第4周四批联调记录_庞延新.md` | 本地 H2 四批与 A/B 对照实测，前端通过构建及单测。待组员独立人工复核、MySQL 环境复验与阶段验收 | 庞延新、廖浩廷（待人工复核） |
+| AI-35 | 2026-12-15 | 第三、第四批统一投档、联调及滑档案例二（#24、#25、#31、#35） | Codex 辅助实现批次编排、投档日志、V4 迁移、S2 回归和案例 A/B 的 CSV、对照页面与记录 | `backend/`、`frontend/src/views/CaseView.vue`、`docs/testdata/S3_case2/`、`docs/第4周四批联调记录_庞延新.md` | 本地 H2 四批与 A/B 对照实测，前端通过构建及单测；练悦已在 MySQL 8.0.46 完成四批与 V3→V4 存量迁移复验（见 PR #77 评论）；案例二 A/B 人工推演台账已由本人 2026-12-15 补齐，待廖浩廷独立人工复核与阶段验收 | 庞延新、廖浩廷（待人工复核） |
 
 ## 3. 使用边界说明
 
