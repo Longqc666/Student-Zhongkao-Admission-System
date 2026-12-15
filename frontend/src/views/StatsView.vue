@@ -3,6 +3,7 @@
 // 最低分与末位考生分别计算；无人录取显示"无"（DEC-07）。
 import { computed, ref } from 'vue'
 import { runs } from '../api/runs'
+import { downloadCsv, toCsv } from '../export'
 import { formatRate, summarize } from '../stats'
 import type { AdmissionView, BalanceView, RunView } from '../types/api'
 
@@ -15,7 +16,12 @@ const error = ref('')
 const admissions = ref<AdmissionView[]>([])
 const balances = ref<BalanceView[]>([])
 const run = ref<RunView | null>(null)
+const loadedCode = ref('')
 const loaded = ref(false)
+
+const canExport = computed(() => summary.value !== null
+  && loadedCode.value !== ''
+  && runCode.value.trim() === loadedCode.value)
 
 const paramError = computed(() => {
   if (!Number.isFinite(delta.value) || delta.value <= 0) return '梯度间隔必须大于 0，请检查运行参数。'
@@ -28,6 +34,24 @@ const paramError = computed(() => {
 const summary = computed(() => (paramError.value ? null : summarize(
   admissions.value, balances.value, g1.value, delta.value, l.value,
 )))
+
+function exportPlans() {
+  const current = summary.value
+  if (!current) return
+  const header = ['计划', '学校', '批次', '有效名额', '录取数', '最低录取分', '末位考生', '末位考生分数', '末位志愿序号']
+  const rows = current.plans.map((plan) => [
+    plan.planCode,
+    plan.schoolName,
+    plan.batch,
+    plan.quota,
+    plan.admittedCount,
+    plan.minScore ?? '无',
+    plan.lastStudent?.studentCode ?? '无',
+    plan.lastStudent?.score ?? '无',
+    plan.lastStudent?.seq ?? '无',
+  ])
+  downloadCsv(`计划统计-${loadedCode.value}.csv`, toCsv(header, rows))
+}
 
 async function load() {
   const code = runCode.value.trim()
@@ -52,6 +76,7 @@ async function load() {
     delta.value = runResult.delta
     l.value = runResult.l
     loaded.value = true
+    loadedCode.value = code
     localStorage.setItem('zk.runCode', code)
   } catch (cause) {
     admissions.value = []
@@ -108,6 +133,7 @@ async function load() {
 
       <h3>各计划最低录取分与末位考生</h3>
       <p class="muted">两者分别计算：最低分取已录考生最小总分，末位考生取录取顺序最后一位，不能互相顶替。</p>
+      <button type="button" class="export" :disabled="!canExport" @click="exportPlans">导出计划统计 CSV</button>
       <div class="table-container">
         <table>
           <caption class="visually-hidden">各计划录取统计</caption>
@@ -159,5 +185,6 @@ table { width: 100%; border-collapse: collapse; font-size: 14px; }
 th, td { padding: 8px; border-bottom: 1px solid #e2e8f0; text-align: left; white-space: nowrap; }
 .error { color: #991b1b; }
 .muted { color: #475569; margin: 0 0 8px; }
+.export { margin: 4px 0 10px; padding: 6px 12px; border: 1px solid #cbd5e1; border-radius: 6px; background: #e0eaff; color: #1e3a8a; font: inherit; cursor: pointer; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 </style>

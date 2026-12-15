@@ -109,3 +109,17 @@ describe('distribution 参数与截断档', () => {
     expect(distribution([700], 720, -40, 600)).toEqual([])
   })
 })
+
+describe('distribution 边界 G1 = L', () => {
+  it('G1 等于 L 时仍生成第一档，分数不会落进"低于控制线"', () => {
+    const bands = distribution([600, 650, 599], 600, 40, 600)
+    expect(bands).toHaveLength(2)
+    expect(bands[0].label).toBe('第 1 梯度（≥ 600）')
+    expect(bands[0].count).toBe(2)
+    expect(bands[1]).toEqual({ label: '低于 600', count: 1 })
+  })
+
+  it('G1 小于 L 时返回空分档', () => {
+    expect(distribution([600], 500, 40, 600)).toEqual([])
+  })
+})
