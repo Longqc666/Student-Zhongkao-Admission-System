@@ -88,18 +88,18 @@ export function distribution(
   if (!Number.isFinite(g1) || !Number.isFinite(delta) || !Number.isFinite(l) || delta <= 0) {
     return []
   }
+  if (g1 < l) return []
 
-  const bands: Array<DistributionBand & { lower: number }> = []
-  let index = 0
-  while (g1 - index * delta > l) {
-    const lower = Math.max(g1 - index * delta, l)
-    bands.push({ label: `第 ${index + 1} 梯度（≥ ${lower}）`, count: 0, lower })
-    index += 1
-    if (lower === l) break
-  }
-  // 截断档：最后一档下界还没到 L，补一档 492–511 这种不足 Δ 的区间
-  if (bands.length && bands[bands.length - 1].lower > l) {
-    bands.push({ label: `第 ${bands.length + 1} 梯度（≥ ${l}）`, count: 0, lower: l })
+  // 第一档固定 ≥ G1；即使 G1 == L（只有一个梯度），也必须生成这一档，
+  // 否则所有 ≥ L 的分数会被错误地算进"低于控制线"。
+  const bands: Array<DistributionBand & { lower: number }> = [
+    { label: `第 1 梯度（≥ ${g1}）`, count: 0, lower: g1 },
+  ]
+  let step = 1
+  while (bands[bands.length - 1].lower > l) {
+    const lower = Math.max(g1 - step * delta, l)
+    bands.push({ label: `第 ${step + 1} 梯度（≥ ${lower}）`, count: 0, lower })
+    step += 1
   }
 
   const result: DistributionBand[] = bands.map(({ label, count }) => ({ label, count }))
