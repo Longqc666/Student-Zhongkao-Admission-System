@@ -29,6 +29,7 @@ import java.sql.Types;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -40,6 +41,8 @@ import java.util.Optional;
 @Repository
 public class RunRepository {
     private static final int MAX_BATCHES = 4;
+    /** 大批量写入时分块提交，避免单条 JDBC batch 过大。 */
+    private static final int INSERT_CHUNK = 5000;
 
     private final JdbcTemplate jdbc;
     private final ObjectMapper objectMapper;
@@ -125,20 +128,16 @@ public class RunRepository {
         for (Student student : dataset.students()) {
             studentRows.add(new Object[]{runId, student.id(), 0});
         }
-        if (!studentRows.isEmpty()) {
-            jdbc.batchUpdate("INSERT INTO run_student_status(run_id, student_id, admitted) VALUES (?, ?, ?)",
-                    studentRows);
-        }
+        batchInsert("INSERT INTO run_student_status(run_id, student_id, admitted) VALUES (?, ?, ?)",
+                studentRows);
         List<Object[]> balanceRows = new ArrayList<>();
         for (Plan plan : dataset.plans()) {
             balanceRows.add(new Object[]{runId, plan.id(), plan.initialQuota(), 0, 0, 0,
                     plan.initialQuota()});
         }
-        if (!balanceRows.isEmpty()) {
-            jdbc.batchUpdate("INSERT INTO plan_balance(run_id, plan_id, initial, transferred_in, "
-                            + "transferred_out, admitted, remaining) VALUES (?, ?, ?, ?, ?, ?, ?)",
-                    balanceRows);
-        }
+        batchInsert("INSERT INTO plan_balance(run_id, plan_id, initial, transferred_in, "
+                        + "transferred_out, admitted, remaining) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                balanceRows);
         for (int batch = 1; batch <= MAX_BATCHES; batch++) {
             jdbc.update("INSERT INTO run_batch(run_id, batch, status) VALUES (?, ?, 'PENDING')",
                     runId, batch);
@@ -240,11 +239,9 @@ public class RunRepository {
                     studentState.batch(), studentState.schoolId()
             });
         }
-        if (!studentRows.isEmpty()) {
-            jdbc.batchUpdate("INSERT INTO run_student_status(run_id, student_id, admitted, "
-                            + "admitted_batch, admitted_school_id) VALUES (?, ?, ?, ?, ?)",
-                    studentRows);
-        }
+        batchInsert("INSERT INTO run_student_status(run_id, student_id, admitted, "
+                        + "admitted_batch, admitted_school_id) VALUES (?, ?, ?, ?, ?)",
+                studentRows);
 
         List<Object[]> balanceRows = new ArrayList<>();
         for (PlanBalance balance : state.balances()) {
@@ -253,34 +250,32 @@ public class RunRepository {
                     balance.transferOut(), balance.admitted(), balance.remain()
             });
         }
-        if (!balanceRows.isEmpty()) {
-            jdbc.batchUpdate("INSERT INTO plan_balance(run_id, plan_id, initial, transferred_in, "
-                            + "transferred_out, admitted, remaining) VALUES (?, ?, ?, ?, ?, ?, ?)",
-                    balanceRows);
-        }
+        batchInsert("INSERT INTO plan_balance(run_id, plan_id, initial, transferred_in, "
+                        + "transferred_out, admitted, remaining) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                balanceRows);
 
         List<AdmissionRecord> admissions = new ArrayList<>(state.admissions());
         admissions.sort(Comparator.comparingLong(AdmissionRecord::orderNo));
+        Map<Long, Long> planSchools = planSchools(dataVersion);
+        Map<ChoiceKey, Long> choices = choiceIds(dataVersion);
         List<Object[]> admissionRows = new ArrayList<>();
         for (AdmissionRecord admission : admissions) {
-            Long choiceId = choiceId(dataVersion, admission.studentId(), admission.batch(), admission.seq());
-            Long schoolId = planSchool(admission.planId());
+            Long choiceId = choices.get(new ChoiceKey(admission.studentId(), admission.batch(), admission.seq()));
+            Long schoolId = planSchools.get(admission.planId());
             admissionRows.add(new Object[]{
                     runId, admission.studentId(), admission.batch(), admission.planId(), schoolId,
                     choiceId, admission.seq(), admission.orderNo(), admission.score(), admission.tieNo()
             });
         }
-        if (!admissionRows.isEmpty()) {
-            jdbc.batchUpdate("INSERT INTO admission_result(run_id, student_id, batch, plan_id, school_id, "
-                            + "choice_id, choice_seq, order_no, score, tie_seq) "
-                            + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                    admissionRows);
-        }
+        batchInsert("INSERT INTO admission_result(run_id, student_id, batch, plan_id, school_id, "
+                        + "choice_id, choice_seq, order_no, score, tie_seq) "
+                        + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                admissionRows);
 
         List<Object[]> logRows = new ArrayList<>();
         for (SkipLog log : state.skipLogs()) {
             Long choiceId = log.seq() == null || log.schoolId() == null
-                    ? null : choiceId(dataVersion, log.studentId(), log.batch(), log.seq());
+                    ? null : choices.get(new ChoiceKey(log.studentId(), log.batch(), log.seq()));
             String outcome = log.reasonCode() == ReasonCode.ALREADY_ADMITTED
                     || log.reasonCode() == ReasonCode.NO_VOLUNTEER ? "SKIPPED" : "REJECTED";
             logRows.add(new Object[]{
@@ -288,12 +283,10 @@ public class RunRepository {
                     log.seq(), outcome, log.reasonCode().name(), log.remainBefore()
             });
         }
-        if (!logRows.isEmpty()) {
-            jdbc.batchUpdate("INSERT INTO admission_log(run_id, student_id, batch, plan_id, school_id, "
-                            + "choice_id, choice_seq, outcome, reason_code, remain_at) "
-                            + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                    logRows);
-        }
+        batchInsert("INSERT INTO admission_log(run_id, student_id, batch, plan_id, school_id, "
+                        + "choice_id, choice_seq, outcome, reason_code, remain_at) "
+                        + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                logRows);
 
         List<Object[]> transferRows = new ArrayList<>();
         for (TransferRecord transfer : state.transferRecords()) {
@@ -302,11 +295,9 @@ public class RunRepository {
                     transfer.targetPlanId(), transfer.qty()
             });
         }
-        if (!transferRows.isEmpty()) {
-            jdbc.batchUpdate("INSERT INTO transfer_log(run_id, from_batch, to_batch, source_plan_id, "
-                            + "target_plan_id, amount) VALUES (?, ?, ?, ?, ?, ?)",
-                    transferRows);
-        }
+        batchInsert("INSERT INTO transfer_log(run_id, from_batch, to_batch, source_plan_id, "
+                        + "target_plan_id, amount) VALUES (?, ?, ?, ?, ?, ?)",
+                transferRows);
     }
 
     public void updateRun(long runId, RunStatus status, int currentBatch, Integer reconcileIssueCount,
@@ -400,17 +391,29 @@ public class RunRepository {
                 runId);
     }
 
-    private Long choiceId(String dataVersion, long studentId, int batch, int seq) {
-        List<Long> ids = jdbc.query(
-                "SELECT id FROM choice WHERE data_version = ? AND student_id = ? AND batch = ? AND seq = ?",
-                (rs, rowNum) -> rs.getLong("id"), dataVersion, studentId, batch, seq);
-        return ids.isEmpty() ? null : ids.get(0);
+    private Map<ChoiceKey, Long> choiceIds(String dataVersion) {
+        Map<ChoiceKey, Long> result = new HashMap<>();
+        jdbc.query("SELECT id, student_id, batch, seq FROM choice WHERE data_version = ?",
+                rs -> {
+                    result.put(new ChoiceKey(rs.getLong("student_id"), rs.getInt("batch"), rs.getInt("seq")),
+                            rs.getLong("id"));
+                }, dataVersion);
+        return result;
     }
 
-    private Long planSchool(long planId) {
-        List<Long> ids = jdbc.query("SELECT school_id FROM plan WHERE id = ?",
-                (rs, rowNum) -> rs.getLong("school_id"), planId);
-        return ids.isEmpty() ? null : ids.get(0);
+    private Map<Long, Long> planSchools(String dataVersion) {
+        Map<Long, Long> result = new HashMap<>();
+        jdbc.query("SELECT id, school_id FROM plan WHERE data_version = ?",
+                rs -> {
+                    result.put(rs.getLong("id"), rs.getLong("school_id"));
+                }, dataVersion);
+        return result;
+    }
+
+    private void batchInsert(String sql, List<Object[]> rows) {
+        for (int start = 0; start < rows.size(); start += INSERT_CHUNK) {
+            jdbc.batchUpdate(sql, rows.subList(start, Math.min(start + INSERT_CHUNK, rows.size())));
+        }
     }
 
     private String planCode(java.sql.ResultSet rs) throws java.sql.SQLException {
@@ -471,5 +474,8 @@ public class RunRepository {
     }
 
     public record BatchProgress(int batch, String status, boolean transferDone) {
+    }
+
+    private record ChoiceKey(long studentId, int batch, int seq) {
     }
 }
