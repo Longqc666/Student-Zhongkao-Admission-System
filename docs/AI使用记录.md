@@ -3,8 +3,8 @@
 | 项目 | 内容 |
 | --- | --- |
 | 文档编号 | AI-01 |
-| 版本 | v1.4 |
-| 日期 | 2026-12-08 |
+| 版本 | v1.13 |
+| 日期 | 2026-12-15 |
 | 维护人 | 庞华杰（组长） |
 | 状态 | 持续记录 |
 
@@ -49,16 +49,16 @@
 | AI-26 | 2026-12-08 | 前端数据管理与 CSV 导入（#32） | Codex 辅助实现文件选择、只校验、错误定位、正式导入和数据版本刷新，编写前端测试并执行浏览器联调 | `frontend/src/App.vue`、`frontend/src/CsvImportPanel.vue`、`frontend/src/csvImport.ts`、`frontend/src/csvImport.test.ts` | 本机构建和 5 项前端测试通过，已在 Edge 和独立 H2 库复现 S1 缺文件、V-08 拦截和成功写入，待组员评审 | 练悦（待复核） |
 
 | AI-27 | 2026-12-08 | 前端骨架（路由、API 层、数据版本共享状态） | AI 辅助搭建 vue-router 路由与视图占位、抽 api/client 与共享类型、把数据版本表抽成组件并加导入时间列 | `frontend/src/router/*`、`frontend/src/api/client.ts`、`frontend/src/types/api.ts`、`frontend/src/stores/datasets.ts`、`frontend/src/components/DataVersionTable.vue`、`frontend/src/views/*` | 待何奕佳复核；本机 npm run build 与 7 项单测通过 | 何奕佳 |
-
 | AI-29 | 2026-12-13 | 前端查询与统计页（4.6 / 4.7 页面部分） | AI 辅助实现 runs API 封装、查询页筛选、统计页聚合（最低分与末位考生分开计算）与分数分布 | `frontend/src/api/runs.ts`、`frontend/src/stats.ts`、`frontend/src/views/QueryView.vue`、`frontend/src/views/StatsView.vue` | 待何奕佳复核；本机 npm run build 与 13 项单测通过 | 何奕佳 |
-
 | AI-30 | 2026-12-14 | 统计页评审修复（#73 复测意见） | AI 辅助按练悦的联调意见修复：参数取自运行记录、补截断梯度档、Δ≤0 保护，并补 2 项单测 | `frontend/src/stats.ts`、`frontend/src/views/StatsView.vue`、`frontend/src/stats.test.ts` | 待何奕佳复核；本机 build 通过、15 项单测通过，CI 双绿 | 何奕佳 |
-
 | AI-31 | 2026-12-14 | 投档执行页与结果导出（4.3 / 5.2 页面部分） | AI 辅助实现运行创建与批次执行、余额/结转/对账展示，以及计划统计 CSV 导出（含转义与 BOM） | `frontend/src/views/RunView.vue`、`frontend/src/export.ts`、`frontend/src/views/StatsView.vue` | 待何奕佳复核；本机 build 通过、21 项单测通过 | 何奕佳 |
-
 | AI-32 | 2026-12-15 | 前端联调修复（#75 复测意见） | AI 辅助修复：导出文件名用已加载运行编号并在不一致时禁用导出；载入失败清空旧运行；G1=L 时补第一档 | `frontend/src/views/StatsView.vue`、`RunView.vue`、`stats.ts`、`stats.test.ts` | 待何奕佳复核；本机 23 项单测通过、build 通过 | 何奕佳 |
-
 | AI-33 | 2026-12-15 | 前端接入第三、第四批投档执行 | AI 辅助在 RunView 增加运行范围（两批/四批）与第 1–4 批逐个执行按钮，默认两批以兼容后端尚未合并 #77 的现状 | `frontend/src/views/RunView.vue` | 待何奕佳复核；本机 build 通过、23 项单测通过 | 何奕佳 |
+
+| AI-35 | 2026-12-15 | 第三、第四批统一投档、联调及滑档案例二（#24、#25、#31、#35） | Codex 辅助实现批次编排、投档日志、V4 迁移、S2 回归和案例 A/B 的 CSV、对照页面与记录 | `backend/`、`frontend/src/views/CaseView.vue`、`docs/testdata/S3_case2/`、`docs/第4周四批联调记录_庞延新.md` | 本地 H2 四批与 A/B 对照实测，前端通过构建及单测；练悦已在 MySQL 8.0.46 完成四批与 V3→V4 存量迁移复验（见 PR #77 评论）；案例二 A/B 人工推演台账已由本人 2026-12-15 补齐，待廖浩廷独立人工复核与阶段验收 | 庞延新、廖浩廷（待人工复核） |
+
+| AI-36 | 2026-12-15 | 第二批边界与隔离回归测试（隔离反证、同分序号、控制线边界、T-09 空结果与不足额、前批已录排除、一人一条录取）、S3 案例二独立复核、PR #77 复核意见 | AI 辅助起草 JUnit 测试与文档表格；本地 JDK 21 实际执行测试 | `backend/src/test/java/com/zhongkao/admission/engine/SecondBatchRulesTest.java`、`docs/testdata/S3_case2/README.md`、`docs/第4周四批复核意见_廖浩廷.md` | `./mvnw test -Dtest="SecondBatchS1Test,SecondBatchRulesTest"` 9 条通过；案例二独立复核与庞延新台账、系统实测差异 0 处 | 廖浩廷 |
+| AI-37 | 2026-12-15 | S2 四批贯通人工复核与庞延新三、四批记录核对（#15） | AI 辅助按 S2 原始输入独立复算四批台账、核对 TD-S2-02 的 35 行台账与 16 条断言，并起草复核记录；对照系统实测（FourBatchIntegrationTest） | `docs/testdata/S2_四批贯通_独立复核_廖浩廷.md`、`docs/testdata/S2_第三四批推演_复核表_庞延新.md` | 业务结果与 TD-S2-02 v0.1 一致（差异 0 处）；记录/口径差异 4 处（C17 日志、原因码命名、庞记录 B4/C2 附注），均为表述层不影响结果；待何奕佳本人重推、庞延新更正后升 v1.0 | 廖浩廷 |
 
 ## 3. 使用边界说明
 
@@ -85,10 +85,13 @@
 | v1.1 | 2026-12-08 | 补登 AI-22（CSV 导入接口与幂等）；标注 #22 联调待练悦复核 | 庞华杰 |
 | v1.2 | 2026-12-08 | 登记 AI-23（虚构数据生成器与本机验证） | 练悦（待复核） |
 | v1.3 | 2026-12-08 | 登记 AI-25（设计报告框架与 README 同步） | 练悦（待复核） |
-| v2.0 | 2026-12-15 | 登记 AI-33（四批执行前端接入） | 何奕佳 |
-| v1.9 | 2026-12-15 | 登记 AI-32（#75 联调修复） | 何奕佳 |
-| v1.8 | 2026-12-14 | 登记 AI-31（投档执行页与 CSV 导出） | 何奕佳 |
-| v1.7 | 2026-12-14 | 登记 AI-30（#73 评审修复） | 何奕佳 |
-| v1.6 | 2026-12-13 | 登记 AI-29（查询页与统计页）；AI-28 预留给 S2 断言测试分支 | 何奕佳 |
 | v1.5 | 2026-12-08 | 登记 AI-27（前端骨架：路由、API 层、数据版本共享状态） | 何奕佳 |
 | v1.4 | 2026-12-08 | 登记 AI-26（前端数据管理与 CSV 导入） | 练悦（待复核） |
+| v1.6 | 2026-12-13 | 登记 AI-29（查询页与统计页）；AI-28 预留给 S2 断言测试分支 | 何奕佳 |
+| v1.7 | 2026-12-14 | 登记 AI-30（#73 评审修复） | 何奕佳 |
+| v1.8 | 2026-12-15 | 登记 AI-35（第三、第四批投档、联调和滑档案例二）；编号与在审 PR 核对后沿用，版本号避开 #71/#72（v1.6）与 #73（v1.7）顺延至 v1.8 | 庞延新（待复核） |
+| v1.9 | 2026-12-15 | 补登 AI-36（第二批补充回归测试、S3 案例二独立复核、PR #77 复核意见）；测试本地实测通过，案例二复核差异 0 处 | 廖浩廷 |
+| v1.10 | 2026-12-15 | 补登 AI-37（S2 四批贯通独立复核、庞延新三四批记录核对与 4 处口径/表述差异）；本地 `FourBatchIntegrationTest` 实测通过 | 廖浩廷 |
+| v1.11 | 2026-12-14 | 登记 AI-31（投档执行页与 CSV 导出） | 何奕佳 |
+| v1.12 | 2026-12-15 | 登记 AI-32（#75 联调修复） | 何奕佳 |
+| v1.13 | 2026-12-15 | 登记 AI-33（四批执行前端接入） | 何奕佳 |

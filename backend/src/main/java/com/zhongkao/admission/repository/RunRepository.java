@@ -14,6 +14,7 @@ import com.zhongkao.admission.engine.RunState;
 import com.zhongkao.admission.engine.SkipLog;
 import com.zhongkao.admission.engine.StudentAdmissionState;
 import com.zhongkao.admission.engine.TransferRecord;
+import com.zhongkao.admission.web.dto.AdmissionLogView;
 import com.zhongkao.admission.web.dto.AdmissionView;
 import com.zhongkao.admission.web.dto.BalanceView;
 import com.zhongkao.admission.web.dto.TransferView;
@@ -75,14 +76,25 @@ public class RunRepository {
         return runs.stream().findFirst();
     }
 
-    public Optional<SimulationRun> findReusable(String dataVersion, int year, RunParams params) {
-        List<SimulationRun> runs = jdbc.query(
+    public Optional<SimulationRun> lockById(long runId) {
+        return jdbc.query("SELECT * FROM admission_run WHERE id = ? FOR UPDATE",
+                (rs, rowNum) -> mapRun(rs), runId).stream().findFirst();
+    }
+
+    public Optional<SimulationRun> findReusable(String dataVersion, int year, RunParams params, int totalBatches) {
+        return jdbc.query(
                 "SELECT * FROM admission_run WHERE data_version = ? AND year = ? AND g1 = ? "
                         + "AND delta = ? AND l_min = ? AND score_max = ? AND status = 'FINISHED' "
-                        + "ORDER BY id DESC LIMIT 1",
-                (rs, rowNum) -> mapRun(rs),
+                        + "ORDER BY id DESC",
+                rs -> {
+                    while (rs.next()) {
+                        if (totalBatches(readParams(rs.getString("params_json"))) == totalBatches) {
+                            return Optional.of(mapRun(rs));
+                        }
+                    }
+                    return Optional.empty();
+                },
                 dataVersion, year, params.g1(), params.delta(), params.l(), params.maxScore());
-        return runs.stream().findFirst();
     }
 
     private SimulationRun mapRun(java.sql.ResultSet rs) throws java.sql.SQLException {
@@ -105,8 +117,7 @@ public class RunRepository {
         List<String> values = jdbc.query("SELECT params_json FROM admission_run WHERE id = ?",
                 (rs, rowNum) -> rs.getString(1), run.id());
         Map<String, Object> extra = readParams(values.isEmpty() ? null : values.get(0));
-        Object value = extra.get("totalBatches");
-        return value instanceof Number number ? number.intValue() : 2;
+        return totalBatches(extra);
     }
 
     public void initRunState(long runId, Dataset dataset) {
@@ -270,9 +281,11 @@ public class RunRepository {
         for (SkipLog log : state.skipLogs()) {
             Long choiceId = log.seq() == null || log.schoolId() == null
                     ? null : choiceId(dataVersion, log.studentId(), log.batch(), log.seq());
+            String outcome = log.reasonCode() == ReasonCode.ALREADY_ADMITTED
+                    || log.reasonCode() == ReasonCode.NO_VOLUNTEER ? "SKIPPED" : "REJECTED";
             logRows.add(new Object[]{
                     runId, log.studentId(), log.batch(), log.planId(), log.schoolId(), choiceId,
-                    log.seq(), "REJECTED", log.reasonCode().name(), log.remainBefore()
+                    log.seq(), outcome, log.reasonCode().name(), log.remainBefore()
             });
         }
         if (!logRows.isEmpty()) {
@@ -356,6 +369,21 @@ public class RunRepository {
                 runId);
     }
 
+    public List<AdmissionLogView> admissionLogs(long runId, String studentCode) {
+        return jdbc.query("""
+                SELECT l.batch, l.choice_seq, s.school_no, l.reason_code, l.remain_at
+                FROM admission_log l
+                JOIN student c ON c.id = l.student_id
+                LEFT JOIN school s ON s.id = l.school_id
+                WHERE l.run_id = ? AND c.student_no = ?
+                ORDER BY l.batch, l.choice_seq, l.id
+                """,
+                (rs, rowNum) -> new AdmissionLogView(rs.getInt("batch"),
+                        nullableInt(rs, "choice_seq"), rs.getString("school_no"),
+                        rs.getString("reason_code"), nullableInt(rs, "remain_at")),
+                runId, studentCode);
+    }
+
     public List<TransferView> transfers(long runId) {
         return jdbc.query("SELECT t.*, sp.plan_no AS source_plan_no, tp.plan_no AS target_plan_no "
                         + "FROM transfer_log t "
@@ -407,8 +435,14 @@ public class RunRepository {
             return Map.of();
         }
         try {
-            return objectMapper.readValue(json, new com.fasterxml.jackson.core.type.TypeReference<>() {
-            });
+            var value = objectMapper.readTree(json);
+            // H2 将通过 JDBC 绑定的字符串保存在 JSON 字符串中，MySQL 返回 JSON 对象。
+            if (value.isTextual()) {
+                value = objectMapper.readTree(value.textValue());
+            }
+            return value.isObject()
+                    ? objectMapper.convertValue(value, new com.fasterxml.jackson.core.type.TypeReference<>() {})
+                    : Map.of();
         } catch (Exception exception) {
             return Map.of();
         }

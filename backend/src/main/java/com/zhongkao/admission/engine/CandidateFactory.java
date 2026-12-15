@@ -3,6 +3,7 @@ package com.zhongkao.admission.engine;
 import com.zhongkao.admission.domain.Candidate;
 import com.zhongkao.admission.domain.Dataset;
 import com.zhongkao.admission.domain.Qualification;
+import com.zhongkao.admission.domain.ReasonCode;
 import com.zhongkao.admission.domain.Student;
 import com.zhongkao.admission.domain.Volunteer;
 
@@ -36,13 +37,17 @@ public final class CandidateFactory {
 
         List<Candidate> candidates = new ArrayList<>();
         for (Student student : dataset.students()) {
-            if (state.isAdmitted(student.id())) {
-                continue;
-            }
             List<Volunteer> volunteers = dataset.volunteers(student.id(), batch).stream()
                     .filter(v -> v.year() == year)
                     .toList();
+            if (state.isAdmitted(student.id())) {
+                if (!volunteers.isEmpty()) {
+                    state.skipStudent(student.id(), batch, ReasonCode.ALREADY_ADMITTED);
+                }
+                continue;
+            }
             if (volunteers.isEmpty()) {
+                state.skipStudent(student.id(), batch, ReasonCode.NO_VOLUNTEER);
                 continue;
             }
             Map<Integer, List<Volunteer>> byBatch = new HashMap<>();
