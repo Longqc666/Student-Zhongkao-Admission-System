@@ -14,6 +14,7 @@ const g1 = ref(720)
 const delta = ref(40)
 const l = ref(600)
 const maxScore = ref(810)
+const totalBatches = ref(2)
 
 const run = ref<RunView | null>(null)
 const balances = ref<BalanceView[]>([])
@@ -58,7 +59,7 @@ async function createRun() {
       delta: delta.value,
       l: l.value,
       maxScore: maxScore.value,
-      totalBatches: 2,
+      totalBatches: totalBatches.value,
       forceNew: true,
     })
     localStorage.setItem('zk.runCode', run.value.runCode)
@@ -112,7 +113,8 @@ async function execute(batch: string) {
   <section class="card">
     <h2>投档执行</h2>
     <p class="muted">
-      第 3、4 批的投档执行尚未实现（后端返回 BATCH_NOT_IMPLEMENTED），当前一次运行只覆盖前两批与结转。
+      运行范围可选两批或四批。四批模式依次执行第一至第四批，第二至第四批复用同一套梯度与志愿轮次内核；
+      每批必须在前一批完成后执行，跨批余额隔离，结转只发生在第一、二批结束后。
     </p>
 
     <div class="form">
@@ -134,6 +136,12 @@ async function execute(batch: string) {
       <input id="run-l" v-model.number="l" type="number" class="narrow">
       <label for="run-max">分数上限</label>
       <input id="run-max" v-model.number="maxScore" type="number" class="narrow">
+
+      <label for="run-batches">运行范围</label>
+      <select id="run-batches" v-model.number="totalBatches">
+        <option :value="2">前两批（含结转）</option>
+        <option :value="4">四批完整运行</option>
+      </select>
 
       <button type="button" :disabled="!canCreate" @click="createRun">
         {{ busy === 'create' ? '正在创建…' : '创建运行' }}
@@ -162,11 +170,14 @@ async function execute(batch: string) {
       <p v-if="run.failureReason" class="error">失败原因：{{ run.failureReason }}</p>
 
       <div class="actions">
-        <button type="button" :disabled="!!busy" @click="execute('1')">
-          {{ busy === 'execute-1' ? '执行中…' : '执行第 1 批' }}
-        </button>
-        <button type="button" :disabled="!!busy" @click="execute('2')">
-          {{ busy === 'execute-2' ? '执行中…' : '执行第 2 批' }}
+        <button
+          v-for="batch in run.totalBatches"
+          :key="batch"
+          type="button"
+          :disabled="!!busy"
+          @click="execute(String(batch))"
+        >
+          {{ busy === `execute-${batch}` ? '执行中…' : `执行第 ${batch} 批` }}
         </button>
         <button type="button" :disabled="!!busy" @click="execute('all')">
           {{ busy === 'execute-all' ? '执行中…' : '完整执行' }}
