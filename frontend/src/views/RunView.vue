@@ -82,10 +82,21 @@ async function reload(code: string) {
 async function loadExisting() {
   const code = loadCode.value.trim()
   if (!code) return
-  await guard('load', async () => {
+  busy.value = 'load'
+  error.value = ''
+  try {
     await reload(code)
     localStorage.setItem('zk.runCode', code)
-  })
+  } catch (cause) {
+    // 载入失败必须清空上一次运行，否则执行按钮仍能作用在旧运行上
+    run.value = null
+    balances.value = []
+    transfers.value = []
+    reconcile.value = null
+    error.value = cause instanceof Error ? cause.message : String(cause)
+  } finally {
+    busy.value = ''
+  }
 }
 
 async function execute(batch: string) {

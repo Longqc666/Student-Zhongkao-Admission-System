@@ -16,7 +16,12 @@ const error = ref('')
 const admissions = ref<AdmissionView[]>([])
 const balances = ref<BalanceView[]>([])
 const run = ref<RunView | null>(null)
+const loadedCode = ref('')
 const loaded = ref(false)
+
+const canExport = computed(() => summary.value !== null
+  && loadedCode.value !== ''
+  && runCode.value.trim() === loadedCode.value)
 
 const paramError = computed(() => {
   if (!Number.isFinite(delta.value) || delta.value <= 0) return '梯度间隔必须大于 0，请检查运行参数。'
@@ -45,7 +50,7 @@ function exportPlans() {
     plan.lastStudent?.score ?? '无',
     plan.lastStudent?.seq ?? '无',
   ])
-  downloadCsv(`计划统计-${runCode.value.trim() || 'run'}.csv`, toCsv(header, rows))
+  downloadCsv(`计划统计-${loadedCode.value}.csv`, toCsv(header, rows))
 }
 
 async function load() {
@@ -71,6 +76,7 @@ async function load() {
     delta.value = runResult.delta
     l.value = runResult.l
     loaded.value = true
+    loadedCode.value = code
     localStorage.setItem('zk.runCode', code)
   } catch (cause) {
     admissions.value = []
@@ -127,7 +133,7 @@ async function load() {
 
       <h3>各计划最低录取分与末位考生</h3>
       <p class="muted">两者分别计算：最低分取已录考生最小总分，末位考生取录取顺序最后一位，不能互相顶替。</p>
-      <button type="button" class="export" @click="exportPlans">导出计划统计 CSV</button>
+      <button type="button" class="export" :disabled="!canExport" @click="exportPlans">导出计划统计 CSV</button>
       <div class="table-container">
         <table>
           <caption class="visually-hidden">各计划录取统计</caption>
