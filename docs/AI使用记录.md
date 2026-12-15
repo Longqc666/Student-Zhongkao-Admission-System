@@ -3,7 +3,7 @@
 | 项目 | 内容 |
 | --- | --- |
 | 文档编号 | AI-01 |
-| 版本 | v1.14 |
+| 版本 | v1.15 |
 | 日期 | 2026-12-15 |
 | 维护人 | 庞华杰（组长） |
 | 状态 | 持续记录 |
@@ -49,6 +49,7 @@
 | AI-26 | 2026-12-08 | 前端数据管理与 CSV 导入（#32） | Codex 辅助实现文件选择、只校验、错误定位、正式导入和数据版本刷新，编写前端测试并执行浏览器联调 | `frontend/src/App.vue`、`frontend/src/CsvImportPanel.vue`、`frontend/src/csvImport.ts`、`frontend/src/csvImport.test.ts` | 本机构建和 5 项前端测试通过，已在 Edge 和独立 H2 库复现 S1 缺文件、V-08 拦截和成功写入，待组员评审 | 练悦（待复核） |
 
 | AI-27 | 2026-12-08 | 前端骨架（路由、API 层、数据版本共享状态） | AI 辅助搭建 vue-router 路由与视图占位、抽 api/client 与共享类型、把数据版本表抽成组件并加导入时间列 | `frontend/src/router/*`、`frontend/src/api/client.ts`、`frontend/src/types/api.ts`、`frontend/src/stores/datasets.ts`、`frontend/src/components/DataVersionTable.vue`、`frontend/src/views/*` | 待何奕佳复核；本机 npm run build 与 7 项单测通过 | 何奕佳 |
+| AI-28 | 2026-12-13 | S2 引擎断言测试（3.7） | AI 辅助构造 Fixtures.s2 与 S2EngineTest（前两批 8 条），并记录与推演文档的口径差异 | `backend/src/test/java/com/zhongkao/admission/engine/S2EngineTest.java`、`Fixtures.java`、`docs/testdata/3.7_断言测试用例.md` | 待何奕佳复核；本机 mvn test 52 项通过、1 项跳过 | 何奕佳 |
 | AI-29 | 2026-12-13 | 前端查询与统计页（4.6 / 4.7 页面部分） | AI 辅助实现 runs API 封装、查询页筛选、统计页聚合（最低分与末位考生分开计算）与分数分布 | `frontend/src/api/runs.ts`、`frontend/src/stats.ts`、`frontend/src/views/QueryView.vue`、`frontend/src/views/StatsView.vue` | 待何奕佳复核；本机 npm run build 与 13 项单测通过 | 何奕佳 |
 | AI-30 | 2026-12-14 | 统计页评审修复（#73 复测意见） | AI 辅助按练悦的联调意见修复：参数取自运行记录、补截断梯度档、Δ≤0 保护，并补 2 项单测 | `frontend/src/stats.ts`、`frontend/src/views/StatsView.vue`、`frontend/src/stats.test.ts` | 待何奕佳复核；本机 build 通过、15 项单测通过，CI 双绿 | 何奕佳 |
 | AI-31 | 2026-12-14 | 投档执行页与结果导出（4.3 / 5.2 页面部分） | AI 辅助实现运行创建与批次执行、余额/结转/对账展示，以及计划统计 CSV 导出（含转义与 BOM） | `frontend/src/views/RunView.vue`、`frontend/src/export.ts`、`frontend/src/views/StatsView.vue` | 待何奕佳复核；本机 build 通过、21 项单测通过 | 何奕佳 |
@@ -97,3 +98,4 @@
 | v1.12 | 2026-12-15 | 登记 AI-32（#75 联调修复） | 何奕佳 |
 | v1.13 | 2026-12-15 | 登记 AI-33（四批执行前端接入） | 何奕佳 |
 | v1.14 | 2026-12-13 | 登记 AI-38（设计报告阶段完善与本机验证） | 练悦（待复核） |
+| v1.15 | 2026-12-13 | 登记 AI-28（S2 引擎断言与前两批执行记录） | 何奕佳 |
