@@ -2,6 +2,7 @@ package com.zhongkao.admission.web;
 
 import com.zhongkao.admission.service.RunService;
 import com.zhongkao.admission.web.dto.AdmissionView;
+import com.zhongkao.admission.web.dto.AdmissionLogView;
 import com.zhongkao.admission.web.dto.BalanceView;
 import com.zhongkao.admission.web.dto.CreateRunRequest;
 import com.zhongkao.admission.web.dto.ExecuteRequest;
@@ -51,6 +52,11 @@ public class RunController {
     @GetMapping("/{runCode}/balances")
     public List<BalanceView> balances(@PathVariable String runCode) {
         return runService.balances(runCode);
+    }
+
+    @GetMapping("/{runCode}/students/{studentCode}/admission-logs")
+    public List<AdmissionLogView> admissionLogs(@PathVariable String runCode, @PathVariable String studentCode) {
+        return runService.admissionLogs(runCode, studentCode);
     }
 
     @GetMapping("/{runCode}/plans/{planCode}/balance")

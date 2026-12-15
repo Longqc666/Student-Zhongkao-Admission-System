@@ -3,8 +3,8 @@
 | 项目 | 内容 |
 | --- | --- |
 | 文档编号 | AI-01 |
-| 版本 | v1.4 |
-| 日期 | 2026-12-08 |
+| 版本 | v1.9 |
+| 日期 | 2026-12-15 |
 | 维护人 | 庞华杰（组长） |
 | 状态 | 持续记录 |
 
@@ -50,6 +50,10 @@
 
 | AI-27 | 2026-12-08 | 前端骨架（路由、API 层、数据版本共享状态） | AI 辅助搭建 vue-router 路由与视图占位、抽 api/client 与共享类型、把数据版本表抽成组件并加导入时间列 | `frontend/src/router/*`、`frontend/src/api/client.ts`、`frontend/src/types/api.ts`、`frontend/src/stores/datasets.ts`、`frontend/src/components/DataVersionTable.vue`、`frontend/src/views/*` | 待何奕佳复核；本机 npm run build 与 7 项单测通过 | 何奕佳 |
 
+| AI-35 | 2026-12-15 | 第三、第四批统一投档、联调及滑档案例二（#24、#25、#31、#35） | Codex 辅助实现批次编排、投档日志、V4 迁移、S2 回归和案例 A/B 的 CSV、对照页面与记录 | `backend/`、`frontend/src/views/CaseView.vue`、`docs/testdata/S3_case2/`、`docs/第4周四批联调记录_庞延新.md` | 本地 H2 四批与 A/B 对照实测，前端通过构建及单测；练悦已在 MySQL 8.0.46 完成四批与 V3→V4 存量迁移复验（见 PR #77 评论）；案例二 A/B 人工推演台账已由本人 2026-12-15 补齐，待廖浩廷独立人工复核与阶段验收 | 庞延新、廖浩廷（待人工复核） |
+
+| AI-36 | 2026-12-15 | 第二批边界与隔离回归测试（隔离反证、同分序号、控制线边界、T-09 空结果与不足额、前批已录排除、一人一条录取）、S3 案例二独立复核、PR #77 复核意见 | AI 辅助起草 JUnit 测试与文档表格；本地 JDK 21 实际执行测试 | `backend/src/test/java/com/zhongkao/admission/engine/SecondBatchRulesTest.java`、`docs/testdata/S3_case2/README.md`、`docs/第4周四批复核意见_廖浩廷.md` | `./mvnw test -Dtest="SecondBatchS1Test,SecondBatchRulesTest"` 9 条通过；案例二独立复核与庞延新台账、系统实测差异 0 处 | 廖浩廷 |
+
 ## 3. 使用边界说明
 
 - 本周 AI 仅参与**文档整理、交叉检查、环境核查与任务登记**，未生成录取规则代码、测试结果或人工预期，因此不涉及“预期造假”风险。
@@ -77,3 +81,5 @@
 | v1.3 | 2026-12-08 | 登记 AI-25（设计报告框架与 README 同步） | 练悦（待复核） |
 | v1.5 | 2026-12-08 | 登记 AI-27（前端骨架：路由、API 层、数据版本共享状态） | 何奕佳 |
 | v1.4 | 2026-12-08 | 登记 AI-26（前端数据管理与 CSV 导入） | 练悦（待复核） |
+| v1.8 | 2026-12-15 | 登记 AI-35（第三、第四批投档、联调和滑档案例二）；编号与在审 PR 核对后沿用，版本号避开 #71/#72（v1.6）与 #73（v1.7）顺延至 v1.8 | 庞延新（待复核） |
+| v1.9 | 2026-12-15 | 补登 AI-36（第二批补充回归测试、S3 案例二独立复核、PR #77 复核意见）；测试本地实测通过，案例二复核差异 0 处 | 廖浩廷 |

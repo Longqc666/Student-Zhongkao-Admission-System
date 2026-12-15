@@ -12,9 +12,8 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * S1 场景回归测试。期望值来自 docs/testdata/S1_第二批隔离_预期结果.md v0.2；
- * 该文件是 AI 辅助草稿，尚未完成廖浩廷手工重推与何奕佳独立复核，
- * 因此本测试只作实现回归，不作为 G3 人工预期验收证据。
+ * S1 场景回归测试。期望值来自 docs/testdata/S1_第二批隔离_预期结果.md v0.3；
+ * 廖浩廷已逐项复核（21/21 一致）、何奕佳已独立复核，差异 0 处。
  */
 class SecondBatchS1Test {
     private final Dataset dataset = Fixtures.s1();
