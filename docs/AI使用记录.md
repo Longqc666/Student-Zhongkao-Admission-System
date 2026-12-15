@@ -49,6 +49,8 @@
 | AI-26 | 2026-12-08 | 前端数据管理与 CSV 导入（#32） | Codex 辅助实现文件选择、只校验、错误定位、正式导入和数据版本刷新，编写前端测试并执行浏览器联调 | `frontend/src/App.vue`、`frontend/src/CsvImportPanel.vue`、`frontend/src/csvImport.ts`、`frontend/src/csvImport.test.ts` | 本机构建和 5 项前端测试通过，已在 Edge 和独立 H2 库复现 S1 缺文件、V-08 拦截和成功写入，待组员评审 | 练悦（待复核） |
 
 | AI-27 | 2026-12-08 | 前端骨架（路由、API 层、数据版本共享状态） | AI 辅助搭建 vue-router 路由与视图占位、抽 api/client 与共享类型、把数据版本表抽成组件并加导入时间列 | `frontend/src/router/*`、`frontend/src/api/client.ts`、`frontend/src/types/api.ts`、`frontend/src/stores/datasets.ts`、`frontend/src/components/DataVersionTable.vue`、`frontend/src/views/*` | 待何奕佳复核；本机 npm run build 与 7 项单测通过 | 何奕佳 |
+| AI-29 | 2026-12-13 | 前端查询与统计页（4.6 / 4.7 页面部分） | AI 辅助实现 runs API 封装、查询页筛选、统计页聚合（最低分与末位考生分开计算）与分数分布 | `frontend/src/api/runs.ts`、`frontend/src/stats.ts`、`frontend/src/views/QueryView.vue`、`frontend/src/views/StatsView.vue` | 待何奕佳复核；本机 npm run build 与 13 项单测通过 | 何奕佳 |
+| AI-30 | 2026-12-14 | 统计页评审修复（#73 复测意见） | AI 辅助按练悦的联调意见修复：参数取自运行记录、补截断梯度档、Δ≤0 保护，并补 2 项单测 | `frontend/src/stats.ts`、`frontend/src/views/StatsView.vue`、`frontend/src/stats.test.ts` | 待何奕佳复核；本机 build 通过、15 项单测通过，CI 双绿 | 何奕佳 |
 
 | AI-35 | 2026-12-15 | 第三、第四批统一投档、联调及滑档案例二（#24、#25、#31、#35） | Codex 辅助实现批次编排、投档日志、V4 迁移、S2 回归和案例 A/B 的 CSV、对照页面与记录 | `backend/`、`frontend/src/views/CaseView.vue`、`docs/testdata/S3_case2/`、`docs/第4周四批联调记录_庞延新.md` | 本地 H2 四批与 A/B 对照实测，前端通过构建及单测；练悦已在 MySQL 8.0.46 完成四批与 V3→V4 存量迁移复验（见 PR #77 评论）；案例二 A/B 人工推演台账已由本人 2026-12-15 补齐，待廖浩廷独立人工复核与阶段验收 | 庞延新、廖浩廷（待人工复核） |
 
@@ -82,6 +84,8 @@
 | v1.3 | 2026-12-08 | 登记 AI-25（设计报告框架与 README 同步） | 练悦（待复核） |
 | v1.5 | 2026-12-08 | 登记 AI-27（前端骨架：路由、API 层、数据版本共享状态） | 何奕佳 |
 | v1.4 | 2026-12-08 | 登记 AI-26（前端数据管理与 CSV 导入） | 练悦（待复核） |
+| v1.6 | 2026-12-13 | 登记 AI-29（查询页与统计页）；AI-28 预留给 S2 断言测试分支 | 何奕佳 |
+| v1.7 | 2026-12-14 | 登记 AI-30（#73 评审修复） | 何奕佳 |
 | v1.8 | 2026-12-15 | 登记 AI-35（第三、第四批投档、联调和滑档案例二）；编号与在审 PR 核对后沿用，版本号避开 #71/#72（v1.6）与 #73（v1.7）顺延至 v1.8 | 庞延新（待复核） |
 | v1.9 | 2026-12-15 | 补登 AI-36（第二批补充回归测试、S3 案例二独立复核、PR #77 复核意见）；测试本地实测通过，案例二复核差异 0 处 | 廖浩廷 |
 | v1.10 | 2026-12-15 | 补登 AI-37（S2 四批贯通独立复核、庞延新三四批记录核对与 4 处口径/表述差异）；本地 `FourBatchIntegrationTest` 实测通过 | 廖浩廷 |

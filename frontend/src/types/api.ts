@@ -41,3 +41,75 @@ export interface ImportResult {
   summary: ImportSummary
   errors: ImportIssue[]
 }
+
+export interface RunView {
+  runCode: string
+  dataVersion: string
+  year: number
+  g1: number
+  delta: number
+  l: number
+  maxScore: number
+  totalBatches: number
+  status: string
+  currentBatch: number
+  failureReason?: string
+  createdAt: string
+  completedAt?: string
+}
+
+export interface AdmissionView {
+  studentId: number
+  studentCode: string
+  studentName: string
+  planId: number
+  planCode: string
+  schoolCode: string
+  schoolName: string
+  batch: number
+  seq: number
+  orderNo: number
+  score: number
+  tieNo: number
+}
+
+export interface BalanceView {
+  planId: number
+  planCode: string
+  batch: number
+  schoolCode: string
+  schoolName: string
+  juniorCode?: string
+  juniorName?: string
+  initialQuota: number
+  transferIn: number
+  transferOut: number
+  admitted: number
+  remain: number
+}
+
+export interface TransferView {
+  sourcePlanCode: string
+  targetPlanCode: string
+  sourceBatch: number
+  qty: number
+  idempotencyKey: string
+  createdAt: string
+}
+
+export interface ReconcileResponse {
+  clean: boolean
+  issueCount: number
+  issues: unknown[]
+}
+
+export interface CreateRunRequest {
+  dataVersion: string
+  year?: number
+  g1?: number
+  delta?: number
+  l?: number
+  maxScore?: number
+  totalBatches?: number
+  forceNew?: boolean
+}
