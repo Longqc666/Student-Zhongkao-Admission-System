@@ -12,10 +12,10 @@ import com.zhongkao.admission.engine.BatchContext;
 import com.zhongkao.admission.engine.CandidateFactory;
 import com.zhongkao.admission.engine.DatasetPlanResolver;
 import com.zhongkao.admission.engine.FirstBatchRunner;
+import com.zhongkao.admission.engine.RankedBatchRunner;
 import com.zhongkao.admission.engine.ReconcileResult;
 import com.zhongkao.admission.engine.ReconcileService;
 import com.zhongkao.admission.engine.RunState;
-import com.zhongkao.admission.engine.SecondBatchRunner;
 import com.zhongkao.admission.engine.TransferService;
 import com.zhongkao.admission.repository.DatasetRepository;
 import com.zhongkao.admission.repository.RunRepository;
@@ -23,6 +23,7 @@ import com.zhongkao.admission.support.Exceptions;
 import com.zhongkao.admission.validation.DatasetValidator;
 import com.zhongkao.admission.validation.ValidationResult;
 import com.zhongkao.admission.web.dto.AdmissionView;
+import com.zhongkao.admission.web.dto.AdmissionLogView;
 import com.zhongkao.admission.web.dto.BalanceView;
 import com.zhongkao.admission.web.dto.CreateRunRequest;
 import com.zhongkao.admission.web.dto.ExecuteRequest;
@@ -65,15 +66,12 @@ public class RunService {
         if (totalBatches != 2 && totalBatches != 4) {
             throw Exceptions.invalid("totalBatches 只能是 2 或 4", null);
         }
-        if (totalBatches == 4) {
-            throw Exceptions.conflict("BATCH_NOT_IMPLEMENTED", "第 3 周暂不支持四批完整运行");
-        }
         ValidationResult validation = validator.validate(dataset, params, year);
         if (!validation.valid()) {
             throw Exceptions.invalid("运行前校验失败", validation.errors());
         }
         if (!Boolean.TRUE.equals(request.forceNew())) {
-            var existing = runRepository.findReusable(dataset.dataVersion(), year, params);
+            var existing = runRepository.findReusable(dataset.dataVersion(), year, params, totalBatches);
             if (existing.isPresent()) {
                 return toView(existing.get());
             }
@@ -87,7 +85,8 @@ public class RunService {
 
     @Transactional
     public RunView execute(String runCode, ExecuteRequest request) {
-        SimulationRun run = loadRun(runCode);
+        SimulationRun run = runRepository.lockById(parseRunId(runCode))
+                .orElseThrow(() -> Exceptions.notFound("运行不存在: " + runCode));
         if (run.status() == RunStatus.COMPLETED) {
             throw Exceptions.conflict("RUN_COMPLETED", "运行已完成，重跑请新建运行");
         }
@@ -99,8 +98,9 @@ public class RunService {
             throw Exceptions.notFound("运行引用的数据版本不存在");
         }
         int totalBatches = runRepository.totalBatches(run);
-        RunState state = runRepository.loadState(run.id(), dataset);
         List<Integer> batches = parseBatches(request == null ? null : request.batch(), totalBatches);
+        RunState state = runRepository.loadState(run.id(), dataset);
+        DatasetPlanResolver resolver = new DatasetPlanResolver(dataset);
         List<RunRepository.BatchProgress> progress = new ArrayList<>(runRepository.loadProgress(run.id()));
         int lastBatch = progress.stream()
                 .filter(row -> "COMPLETED".equals(row.status()))
@@ -118,32 +118,29 @@ public class RunService {
                 }
                 continue;
             }
-            if (batch == 2) {
-                RunRepository.BatchProgress first = progress.stream()
-                        .filter(row -> row.batch() == 1).findFirst()
+            if (batch > 1) {
+                RunRepository.BatchProgress previous = progress.stream()
+                        .filter(row -> row.batch() == batch - 1).findFirst()
                         .orElseThrow();
-                if (!"COMPLETED".equals(first.status()) || !first.transferDone()) {
-                    throw Exceptions.conflict("BATCH_NOT_READY", "第 1 批未完成或未结转，不能执行第 2 批");
+                if (!"COMPLETED".equals(previous.status()) || !previous.transferDone()) {
+                    throw Exceptions.conflict("BATCH_NOT_READY",
+                            "第 " + (batch - 1) + " 批尚未完成，不能执行第 " + batch + " 批");
                 }
-            }
-            if (batch != 1 && batch != 2) {
-                throw Exceptions.conflict("BATCH_NOT_IMPLEMENTED", "第 3 周只实现第一、二批");
             }
 
             runRepository.updateProgress(run.id(), batch, "RUNNING", false);
             runRepository.updateRun(run.id(), RunStatus.COMPUTING, lastBatch, null, null, false);
             List<Candidate> candidates = CandidateFactory.build(dataset, state, batch, run.year());
-            if (batch == 1) {
-                new FirstBatchRunner().run(new BatchContext(
-                        batch, candidates, new DatasetPlanResolver(dataset), state,
-                        run.params(), run.year()));
+            BatchContext context = new BatchContext(batch, candidates, resolver, state, run.params(), run.year());
+            if (batch == Batch.FIRST.code()) {
+                new FirstBatchRunner().run(context);
             } else {
-                new SecondBatchRunner().run(new BatchContext(
-                        batch, candidates, new DatasetPlanResolver(dataset), state,
-                        run.params(), run.year()));
+                new RankedBatchRunner().run(context);
             }
 
-            transferService.transfer(dataset, state, run.id(), batch);
+            if (batch <= Batch.SECOND.code()) {
+                transferService.transfer(dataset, state, run.id(), batch);
+            }
             runRepository.replaceState(run.id(), run.dataVersion(), state);
             runRepository.updateProgress(run.id(), batch, "COMPLETED", true);
             current = new RunRepository.BatchProgress(batch, "COMPLETED", true);
@@ -186,6 +183,10 @@ public class RunService {
         return runRepository.balances(run.id());
     }
 
+    public List<AdmissionLogView> admissionLogs(String runCode, String studentCode) {
+        return runRepository.admissionLogs(loadRun(runCode).id(), studentCode);
+    }
+
     public List<TransferView> transfers(String runCode) {
         SimulationRun run = loadRun(runCode);
         return runRepository.transfers(run.id());
@@ -200,10 +201,13 @@ public class RunService {
     }
 
     private SimulationRun loadRun(String runCode) {
+        return runRepository.findById(parseRunId(runCode))
+                .orElseThrow(() -> Exceptions.notFound("运行不存在: " + runCode));
+    }
+
+    private long parseRunId(String runCode) {
         try {
-            long runId = Long.parseLong(runCode);
-            return runRepository.findById(runId)
-                    .orElseThrow(() -> Exceptions.notFound("运行不存在: " + runCode));
+            return Long.parseLong(runCode);
         } catch (NumberFormatException exception) {
             throw Exceptions.notFound("运行不存在: " + runCode);
         }
