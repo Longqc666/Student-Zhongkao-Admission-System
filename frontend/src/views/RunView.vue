@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // 4.3 投档执行：选数据版本 → 创建运行 → 按批或完整执行 → 查看余额、结转与对账。
-// 第 3、4 批的 Runner 尚未实现，后端只允许 totalBatches=2，这里如实提示。
+// 运行范围由 totalBatches 决定（2=前两批，4=四批完整）；批次必须按顺序执行。
 import { computed, onMounted, ref } from 'vue'
 import { runs } from '../api/runs'
 import { useDatasets } from '../stores/datasets'
