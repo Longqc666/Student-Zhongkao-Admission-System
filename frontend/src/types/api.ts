@@ -113,3 +113,25 @@ export interface CreateRunRequest {
   totalBatches?: number
   forceNew?: boolean
 }
+
+export interface StudentStatusView {
+  studentCode: string
+  name: string
+  juniorCode: string
+  totalScore: number
+  tieNo: number
+  admitted: boolean
+  batch?: number | null
+  schoolCode?: string | null
+  schoolName?: string | null
+  planCode?: string | null
+  choiceSeq?: number | null
+}
+
+export interface AdmissionLogView {
+  batch: number
+  choiceSeq?: number | null
+  schoolCode?: string | null
+  reasonCode: string
+  remainBefore?: number | null
+}

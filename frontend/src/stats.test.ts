@@ -123,3 +123,45 @@ describe('distribution 边界 G1 = L', () => {
     expect(distribution([600], 500, 40, 600)).toEqual([])
   })
 })
+
+describe('未录取人数与剩余名额', () => {
+  it('未录取人数按考生总数算，剩余名额按有效名额算，二者分开', () => {
+    const admissions = [
+      admission({ studentId: 1, studentCode: 'C01', orderNo: 1 }),
+      admission({ studentId: 2, studentCode: 'C02', orderNo: 2 }),
+    ]
+    const summary = summarize(
+      admissions, [balance({ initialQuota: 5, admitted: 2, remain: 3 })], 720, 40, 600, 17,
+    )
+    expect(summary.admittedCount).toBe(2)
+    expect(summary.unadmittedCount).toBe(15)
+    expect(summary.remainingQuota).toBe(3)
+    expect(summary.totalStudents).toBe(17)
+  })
+
+  it('未提供考生总数时未录取人数为 null，剩余名额仍可算', () => {
+    const summary = summarize([], [balance({ initialQuota: 2, remain: 2 })], 720, 40, 600)
+    expect(summary.unadmittedCount).toBeNull()
+    expect(summary.remainingQuota).toBe(2)
+  })
+
+  it('同一考生重复出现只计一次录取', () => {
+    const admissions = [
+      admission({ studentId: 1, orderNo: 1 }),
+      admission({ studentId: 1, orderNo: 2 }),
+    ]
+    const summary = summarize(admissions, [balance({ initialQuota: 1, admitted: 2, remain: 0 })], 720, 40, 600, 1)
+    expect(summary.admittedCount).toBe(1)
+    expect(summary.unadmittedCount).toBe(0)
+  })
+})
+
+describe('末位考生同分序号', () => {
+  it('PlanStat 的末位考生保留 tieNo 供页面与 CSV 使用', () => {
+    const summary = summarize(
+      [admission({ studentId: 1, orderNo: 1, score: 690, tieNo: 2 })],
+      [balance({ initialQuota: 1, admitted: 1, remain: 0 })], 720, 40, 600, 1,
+    )
+    expect(summary.plans[0].lastStudent?.tieNo).toBe(2)
+  })
+})

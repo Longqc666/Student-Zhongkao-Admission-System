@@ -20,7 +20,11 @@ export interface DistributionBand {
 
 export interface RunSummary {
   admittedCount: number
-  unadmittedCount: number
+  /** 实际未录取人数 = 考生总数 - 已录取人数；缺考生总数时为 null。 */
+  unadmittedCount: number | null
+  /** 剩余名额 = 有效名额 - 已录取人数；与未录取人数是两个不同的量。 */
+  remainingQuota: number
+  totalStudents: number | null
   planCount: number
   totalQuota: number
   completionRate: number | null
@@ -34,6 +38,7 @@ export function summarize(
   g1: number,
   delta: number,
   l: number,
+  totalStudents: number | null = null,
 ): RunSummary {
   const byPlan = new Map<string, AdmissionView[]>()
   for (const admission of admissions) {
@@ -59,11 +64,14 @@ export function summarize(
   })
 
   const totalQuota = plans.reduce((sum, plan) => sum + plan.quota, 0)
-  const admittedCount = plans.reduce((sum, plan) => sum + plan.admittedCount, 0)
+  const admittedCount = new Set(admissions.map((admission) => admission.studentId)).size
+  const remainingQuota = Math.max(totalQuota - admittedCount, 0)
 
   return {
     admittedCount,
-    unadmittedCount: Math.max(totalQuota - admittedCount, 0),
+    unadmittedCount: totalStudents === null ? null : Math.max(totalStudents - admittedCount, 0),
+    remainingQuota,
+    totalStudents,
     planCount: plans.length,
     totalQuota,
     completionRate: totalQuota === 0 ? null : admittedCount / totalQuota,

@@ -18,6 +18,7 @@ const balances = ref<BalanceView[]>([])
 const run = ref<RunView | null>(null)
 const loadedCode = ref('')
 const loaded = ref(false)
+const totalStudents = ref<number | null>(null)
 
 const canExport = computed(() => summary.value !== null
   && loadedCode.value !== ''
@@ -32,13 +33,13 @@ const paramError = computed(() => {
 })
 
 const summary = computed(() => (paramError.value ? null : summarize(
-  admissions.value, balances.value, g1.value, delta.value, l.value,
+  admissions.value, balances.value, g1.value, delta.value, l.value, totalStudents.value,
 )))
 
 function exportPlans() {
   const current = summary.value
   if (!current) return
-  const header = ['计划', '学校', '批次', '有效名额', '录取数', '最低录取分', '末位考生', '末位考生分数', '末位志愿序号']
+  const header = ['计划', '学校', '批次', '有效名额', '录取数', '最低录取分', '末位考生', '末位考生分数', '末位志愿序号', '末位考生同分序号']
   const rows = current.plans.map((plan) => [
     plan.planCode,
     plan.schoolName,
@@ -49,6 +50,7 @@ function exportPlans() {
     plan.lastStudent?.studentCode ?? '无',
     plan.lastStudent?.score ?? '无',
     plan.lastStudent?.seq ?? '无',
+    plan.lastStudent?.tieNo ?? '无',
   ])
   downloadCsv(`计划统计-${loadedCode.value}.csv`, toCsv(header, rows))
 }
@@ -63,11 +65,13 @@ async function load() {
   error.value = ''
   loaded.value = false
   try {
-    const [admissionResult, balanceResult, runResult] = await Promise.all([
+    const [admissionResult, balanceResult, runResult, studentResult] = await Promise.all([
       runs.admissions(code),
       runs.balances(code),
       runs.get(code),
+      runs.students(code),
     ])
+    totalStudents.value = studentResult.length
     admissions.value = admissionResult
     balances.value = balanceResult
     run.value = runResult
@@ -82,6 +86,7 @@ async function load() {
     admissions.value = []
     balances.value = []
     run.value = null
+    totalStudents.value = null
     error.value = cause instanceof Error ? cause.message : String(cause)
   } finally {
     loading.value = false
@@ -120,7 +125,8 @@ async function load() {
         <div><dt>计划数</dt><dd>{{ summary.planCount }}</dd></div>
         <div><dt>有效名额</dt><dd>{{ summary.totalQuota }}</dd></div>
         <div><dt>录取人数</dt><dd>{{ summary.admittedCount }}</dd></div>
-        <div><dt>未录取（名额）</dt><dd>{{ summary.unadmittedCount }}</dd></div>
+        <div><dt>剩余名额</dt><dd>{{ summary.remainingQuota }}</dd></div>
+        <div><dt>未录取人数</dt><dd>{{ summary.unadmittedCount ?? '不适用' }}</dd></div>
         <div><dt>完成率</dt><dd>{{ formatRate(summary.completionRate) }}</dd></div>
       </dl>
 
@@ -147,6 +153,7 @@ async function load() {
               <th scope="col">最低录取分</th>
               <th scope="col">末位考生</th>
               <th scope="col">末位志愿序号</th>
+              <th scope="col">末位考生同分序号</th>
             </tr>
           </thead>
           <tbody>
@@ -159,6 +166,7 @@ async function load() {
               <td>{{ plan.minScore ?? '无' }}</td>
               <td>{{ plan.lastStudent ? `${plan.lastStudent.studentCode}（${plan.lastStudent.score}）` : '无' }}</td>
               <td>{{ plan.lastStudent ? plan.lastStudent.seq : '无' }}</td>
+              <td>{{ plan.lastStudent ? plan.lastStudent.tieNo : '无' }}</td>
             </tr>
           </tbody>
         </table>

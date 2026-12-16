@@ -1,10 +1,12 @@
 import { request } from './client'
 import type {
+  AdmissionLogView,
   AdmissionView,
   BalanceView,
   CreateRunRequest,
   ReconcileResponse,
   RunView,
+  StudentStatusView,
   TransferView,
 } from '../types/api'
 
@@ -27,6 +29,10 @@ export const runs = {
     const suffix = batch ? `?batch=${batch}` : ''
     return request<AdmissionView[]>(`/runs/${encodeURIComponent(runCode)}/admissions${suffix}`)
   },
+  students: (runCode: string) => request<StudentStatusView[]>(`/runs/${encodeURIComponent(runCode)}/students`),
+  admissionLogs: (runCode: string, studentCode: string) => request<AdmissionLogView[]>(
+    `/runs/${encodeURIComponent(runCode)}/students/${encodeURIComponent(studentCode)}/admission-logs`,
+  ),
   balances: (runCode: string) => request<BalanceView[]>(`/runs/${encodeURIComponent(runCode)}/balances`),
   transfers: (runCode: string) => request<TransferView[]>(`/runs/${encodeURIComponent(runCode)}/transfers`),
   reconcile: (runCode: string) => request<ReconcileResponse>(`/runs/${encodeURIComponent(runCode)}/reconcile`),

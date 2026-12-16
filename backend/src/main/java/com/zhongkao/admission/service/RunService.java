@@ -7,6 +7,7 @@ import com.zhongkao.admission.domain.Plan;
 import com.zhongkao.admission.domain.RunParams;
 import com.zhongkao.admission.domain.RunStatus;
 import com.zhongkao.admission.domain.SimulationRun;
+import com.zhongkao.admission.domain.Student;
 import com.zhongkao.admission.domain.Volunteer;
 import com.zhongkao.admission.engine.BatchContext;
 import com.zhongkao.admission.engine.CandidateFactory;
@@ -29,12 +30,15 @@ import com.zhongkao.admission.web.dto.CreateRunRequest;
 import com.zhongkao.admission.web.dto.ExecuteRequest;
 import com.zhongkao.admission.web.dto.ReconcileResponse;
 import com.zhongkao.admission.web.dto.RunView;
+import com.zhongkao.admission.web.dto.StudentStatusView;
 import com.zhongkao.admission.web.dto.TransferView;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 @Service
 public class RunService {
@@ -185,6 +189,28 @@ public class RunService {
 
     public List<AdmissionLogView> admissionLogs(String runCode, String studentCode) {
         return runRepository.admissionLogs(loadRun(runCode).id(), studentCode);
+    }
+
+    public List<StudentStatusView> students(String runCode) {
+        SimulationRun run = loadRun(runCode);
+        Dataset dataset = datasetRepository.load(run.dataVersion());
+        Map<Long, AdmissionView> byStudent = new HashMap<>();
+        for (AdmissionView view : admissions(runCode, null)) {
+            byStudent.put(view.studentId(), view);
+        }
+        List<StudentStatusView> result = new ArrayList<>();
+        for (Student student : dataset.students()) {
+            AdmissionView view = byStudent.get(student.id());
+            result.add(new StudentStatusView(
+                    student.code(), student.name(), dataset.juniorSchool(student.juniorId()).code(),
+                    student.totalScore(), student.tieNo(), view != null,
+                    view == null ? null : view.batch(),
+                    view == null ? null : view.schoolCode(),
+                    view == null ? null : view.schoolName(),
+                    view == null ? null : view.planCode(),
+                    view == null ? null : view.seq()));
+        }
+        return result;
     }
 
     public List<TransferView> transfers(String runCode) {

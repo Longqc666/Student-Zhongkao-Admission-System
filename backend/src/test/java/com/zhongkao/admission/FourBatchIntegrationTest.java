@@ -8,6 +8,7 @@ import com.zhongkao.admission.web.dto.BalanceView;
 import com.zhongkao.admission.web.dto.CreateRunRequest;
 import com.zhongkao.admission.web.dto.ExecuteRequest;
 import com.zhongkao.admission.web.dto.RunView;
+import com.zhongkao.admission.web.dto.StudentStatusView;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
@@ -71,6 +72,13 @@ class FourBatchIntegrationTest {
         assertThat(reasonCodes(code, "C17")).containsExactly(
                 "NO_VOLUNTEER", "BELOW_LINE", "BELOW_LINE", "BELOW_LINE");
         assertThat(reasonCodes(code, "C01")).contains("ALREADY_ADMITTED");
+
+        List<StudentStatusView> students = runs.students(code);
+        assertThat(students).hasSize(17);
+        assertThat(students).filteredOn(row -> !row.admitted())
+                .extracting(StudentStatusView::studentCode)
+                .containsExactlyInAnyOrder("C16", "C17");
+        assertThat(students).filteredOn(StudentStatusView::admitted).hasSize(15);
     }
 
     @Test
