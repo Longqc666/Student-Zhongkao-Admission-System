@@ -63,8 +63,11 @@
 | AI-38 | 2026-12-13 | 设计报告阶段完善（#40） | Codex 辅助核对任务书、代码、PR 及组员已有记录，撰写阶段报告，执行 S1 浏览器联调、前两批运行和本机回归 | `docs/设计报告.md`、`docs/images/data-import-v08.png`、`docs/images/data-import-s1.png` | 实测后端 44 项及前端 7 项通过，S1 对账 0 差异，报告待组员评审；全量性能及贡献占比待确认 | 练悦（待复核） |
 | AI-39 | 2026-12-15 | 滑档案例一（#34） | AI 辅助构造 S3_case1 输入、对照页面入口、案例测试与原因说明，并用本机 H2 + Vite 实际运行截图 | `docs/testdata/S3_case1/`、`backend/src/test/java/com/zhongkao/admission/Case1IntegrationTest.java`、`frontend/src/views/CaseView.vue`、`frontend/src/api/caseComparison.ts`、`docs/images/case1-before-after.png`、`scripts/capture_case_screenshots.mjs` | 本机 `mvnw verify` 全量通过、前端构建/单测通过；A/B 只差 S03 两条第三批志愿，系统输出与 [案例一 README](./testdata/S3_case1/README.md) 一致；**人工预期与独立复核待庞华杰、何奕佳按 DEC-10 补签** | 庞华杰、何奕佳（待人工复核） |
 | AI-40 | 2026-12-15 | 使用与部署、交付收尾（#41 / #43 / #20 证据整理） | AI 辅助编写部署说明、交付核对清单、Release 文案，核对 #20/#12/#13/#17/#18/#26 的仓库证据，更新 README 与 AI 记录 | `docs/使用与部署.md`、`docs/交付核对清单.md`、`docs/RELEASE_v1.0.md`、`README.md`、`docs/AI使用记录.md` | 本机实测：后端 62 项测试（1 项跳过）、前端 24 项单测与构建通过；部署文档按 H2 快速流程核对。M2 评审记录、最终贡献比例与人工签字不由 AI 代填 | 庞华杰（待复核） |
+| AI-41 | 2026-12-15 | 实现核对 #64（#59/#61 后续） | AI 辅助修正 JSON 导入的规范化排序哈希与首次导入返回真实数据集，补 `ImportCanonicalizationTest`；将 `replaceState` 的 plan/choice 查询改为预加载映射、大数据批量写入改为 5000 行分块，补性能报告 §10 与数据库/接口文档；准备 M2 补评审记录待签字版 | `backend/src/main/java/com/zhongkao/admission/service/ImportService.java`、`backend/src/main/java/com/zhongkao/admission/repository/RunRepository.java`、`backend/src/test/java/com/zhongkao/admission/service/ImportCanonicalizationTest.java`、`docs/性能测试报告.md`、`docs/数据库设计.md`、`docs/接口清单.md`、`docs/meetings/2026-12-15-M2预测试补评审记录_待签字.md` | 本机 `mvnw -B verify`：63 tests，0 failures，1 skipped；P2 `execute` 全量 `loadState` 仍登记为后续性能项；M2 记录未开会、未签字，需组员真实确认 | 庞华杰（待复核） |
 
-| AI-41 | 2026-12-16 | 查询统计三项补强（#38 复测意见） | AI 辅助：新增 /runs/{runCode}/students 接口；统计页区分未录取人数与剩余名额并补末位考生同分序号；查询页展示全部考生并可展开未录取原因 | `backend/src/main/java/com/zhongkao/admission/web/RunController.java`、`RunService.java`、`StudentStatusView.java`、`frontend/src/views/QueryView.vue`、`StatsView.vue`、`stats.ts` | 待何奕佳复核；后端测试与前端 28 项单测通过 | 何奕佳 |
+| AI-42 | 2026-12-15 | 3.7 四批断言补全 | AI 辅助按 #77 合并后的 Runner 解锁 S2EngineTest 中 @Disabled 的 A6–A10 断言，并更新 3.7 执行记录 | `backend/src/test/java/com/zhongkao/admission/engine/S2EngineTest.java`、`docs/testdata/3.7_断言测试用例.md` | 待何奕佳复核；本机 mvn test 65 项通过、0 跳过 | 何奕佳 |
+
+| AI-43 | 2026-12-16 | 查询统计三项补强（#38 复测意见） | AI 辅助：新增 /runs/{runCode}/students 接口；统计页区分未录取人数与剩余名额并补末位考生同分序号；查询页展示全部考生并可展开未录取原因 | `backend/src/main/java/com/zhongkao/admission/web/RunController.java`、`RunService.java`、`StudentStatusView.java`、`frontend/src/views/QueryView.vue`、`StatsView.vue`、`stats.ts` | 待何奕佳复核；后端测试与前端 28 项单测通过 | 何奕佳 |
 
 ## 3. 使用边界说明
 
@@ -104,4 +107,7 @@
 | v1.14 | 2026-12-13 | 登记 AI-38（设计报告阶段完善与本机验证） | 练悦（待复核） |
 | v1.15 | 2026-12-13 | 登记 AI-28（S2 引擎断言与前两批执行记录） | 何奕佳 |
 | v1.16 | 2026-12-15 | 登记 AI-39（滑档案例一数据、页面、测试与截图）；标注人工预期待签 | 庞华杰（待复核） |
-| v1.17 | 2026-12-15 | 登记 AI-40（使用与部署、交付核对、Release 文案与 README 同步）；核对最终测试计数 | 庞华杰（待复核） || v2.4 | 2026-12-16 | 登记 AI-41（#38 三项查询统计补强） | 何奕佳 |
+| v1.17 | 2026-12-15 | 登记 AI-40（使用与部署、交付核对、Release 文案与 README 同步）；核对最终测试计数 | 庞华杰（待复核） |
+| v1.18 | 2026-12-15 | 登记 AI-41（#64 导入规范化哈希/运行态批量写入优化与 M2 补评审记录准备） | 庞华杰（待复核） |
+| v1.19 | 2026-12-15 | 登记 AI-42（3.7 四批断言补全） | 何奕佳 |
+| v1.20 | 2026-12-16 | 登记 AI-43（#38 三项查询统计补强） | 何奕佳 |

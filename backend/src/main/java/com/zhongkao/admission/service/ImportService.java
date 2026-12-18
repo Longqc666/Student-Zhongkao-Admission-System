@@ -28,6 +28,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -35,6 +36,46 @@ import java.util.Map;
 
 @Service
 public class ImportService {
+    private static final Comparator<String> STRING_ORDER = Comparator.nullsFirst(String::compareTo);
+    private static final Comparator<Integer> INTEGER_ORDER = Comparator.nullsFirst(Integer::compareTo);
+    private static final Comparator<Boolean> BOOLEAN_ORDER = Comparator.nullsFirst(Boolean::compareTo);
+    private static final Comparator<HighSchoolDto> HIGH_SCHOOL_ORDER = Comparator
+            .comparing(HighSchoolDto::code, STRING_ORDER)
+            .thenComparing(HighSchoolDto::name, STRING_ORDER)
+            .thenComparing(HighSchoolDto::type, STRING_ORDER)
+            .thenComparing(HighSchoolDto::admitBatch, INTEGER_ORDER)
+            .thenComparing(HighSchoolDto::totalPlan, INTEGER_ORDER)
+            .thenComparing(HighSchoolDto::selfEnrollQualified, BOOLEAN_ORDER);
+    private static final Comparator<JuniorSchoolDto> JUNIOR_SCHOOL_ORDER = Comparator
+            .comparing(JuniorSchoolDto::code, STRING_ORDER)
+            .thenComparing(JuniorSchoolDto::name, STRING_ORDER);
+    private static final Comparator<StudentDto> STUDENT_ORDER = Comparator
+            .comparing(StudentDto::code, STRING_ORDER)
+            .thenComparing(StudentDto::name, STRING_ORDER)
+            .thenComparing(StudentDto::juniorCode, STRING_ORDER)
+            .thenComparing(StudentDto::totalScore, INTEGER_ORDER)
+            .thenComparing(StudentDto::tieNo, INTEGER_ORDER);
+    private static final Comparator<PlanDto> PLAN_ORDER = Comparator
+            .comparing(PlanDto::code, STRING_ORDER)
+            .thenComparing(PlanDto::year, INTEGER_ORDER)
+            .thenComparing(PlanDto::schoolCode, STRING_ORDER)
+            .thenComparing(PlanDto::batch, INTEGER_ORDER)
+            .thenComparing(PlanDto::category, STRING_ORDER)
+            .thenComparing(PlanDto::juniorCode, STRING_ORDER)
+            .thenComparing(PlanDto::initialQuota, INTEGER_ORDER)
+            .thenComparing(PlanDto::controlLine, INTEGER_ORDER);
+    private static final Comparator<QualificationDto> QUALIFICATION_ORDER = Comparator
+            .comparing(QualificationDto::schoolCode, STRING_ORDER)
+            .thenComparing(QualificationDto::studentCode, STRING_ORDER)
+            .thenComparing(QualificationDto::qualified, BOOLEAN_ORDER)
+            .thenComparing(QualificationDto::examRank, INTEGER_ORDER);
+    private static final Comparator<VolunteerDto> VOLUNTEER_ORDER = Comparator
+            .comparing(VolunteerDto::studentCode, STRING_ORDER)
+            .thenComparing(VolunteerDto::year, INTEGER_ORDER)
+            .thenComparing(VolunteerDto::batch, INTEGER_ORDER)
+            .thenComparing(VolunteerDto::seq, INTEGER_ORDER)
+            .thenComparing(VolunteerDto::schoolCode, STRING_ORDER);
+
     private final DatasetRepository datasetRepository;
     private final DatasetValidator validator;
     private final ObjectMapper objectMapper;
@@ -61,7 +102,8 @@ public class ImportService {
         }
         Dataset dataset = prepared.dataset();
         boolean inserted = datasetRepository.insertDataset(prepared.dataVersion(), prepared.year(), dataset);
-        Dataset stored = inserted ? dataset : datasetRepository.load(prepared.dataVersion());
+        // 首次写入也必须返回数据库中的真实 id，不能把 prepare 阶段的临时 id 暴露给调用方。
+        Dataset stored = datasetRepository.load(prepared.dataVersion());
         return new ImportResult(prepared.dataVersion(), prepared.source(),
                 stored.highSchools().size(), stored.juniorSchools().size(),
                 stored.students().size(), stored.plans().size(),
@@ -172,16 +214,28 @@ public class ImportService {
     private String hash(ImportRequest request) {
         try {
             Map<String, Object> canonical = new LinkedHashMap<>();
-            canonical.put("highSchools", request.highSchoolsOrEmpty());
-            canonical.put("juniorSchools", request.juniorSchoolsOrEmpty());
-            canonical.put("students", request.studentsOrEmpty());
-            canonical.put("plans", request.plansOrEmpty());
-            canonical.put("qualifications", request.qualificationsOrEmpty());
-            canonical.put("volunteers", request.volunteersOrEmpty());
+            canonical.put("highSchools", sorted(request.highSchoolsOrEmpty(), HIGH_SCHOOL_ORDER));
+            canonical.put("juniorSchools", sorted(request.juniorSchoolsOrEmpty(), JUNIOR_SCHOOL_ORDER));
+            canonical.put("students", sorted(request.studentsOrEmpty(), STUDENT_ORDER));
+            canonical.put("plans", sorted(request.plansOrEmpty(), PLAN_ORDER));
+            canonical.put("qualifications", sorted(request.qualificationsOrEmpty(), QUALIFICATION_ORDER));
+            canonical.put("volunteers", sorted(request.volunteersOrEmpty(), VOLUNTEER_ORDER));
             return Hashes.sha256(objectMapper.writeValueAsString(canonical));
         } catch (Exception exception) {
             throw new IllegalStateException("无法计算导入摘要", exception);
         }
+    }
+
+    /** 同一内容只与行序无关：按业务键排序后再摘要，忽略 prepare 同样会跳过的空行。 */
+    private <T> List<T> sorted(List<T> rows, Comparator<T> order) {
+        List<T> copy = new ArrayList<>();
+        for (T row : rows) {
+            if (row != null) {
+                copy.add(row);
+            }
+        }
+        copy.sort(order);
+        return copy;
     }
 
     private String text(String value) {

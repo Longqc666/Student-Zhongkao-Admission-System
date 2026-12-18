@@ -4,7 +4,6 @@ import com.zhongkao.admission.domain.Batch;
 import com.zhongkao.admission.domain.Candidate;
 import com.zhongkao.admission.domain.Dataset;
 import com.zhongkao.admission.domain.ReasonCode;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -14,8 +13,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 /**
  * S2 四批贯通场景（docs/testdata/S2_四批贯通_预期结果.md v0.1）。
  *
- * <p>当前只覆盖第一、二批与结转：第 3、4 批的 Runner 尚未实现，RunService 也拒绝四批运行，
- * 因此 A6/A7/A8/A10/A14 用 {@link Disabled} 标出，等 #24/#25 落地后再补。
+ * <p>当前覆盖第一至第四批与结转：#77 合并后第三、四批已有 RankedBatchRunner，
+ * A6/A7/A8/A10/A14 断言已启用。
  *
  * <p>期望值来自推演文档，而该文档仍是 AI 辅助草稿，须何奕佳手工重推、第二人独立复核后才作为验收依据；
  * 本测试只作实现回归。
@@ -152,11 +151,47 @@ class S2EngineTest {
     }
 
     @Test
-    @Disabled("等待第 3、4 批 Runner（#24/#25）：RunService 目前拒绝四批运行，A6/A7/A8/A10/A14 无法执行")
     void A6到A10_第三批与第四批() {
-        // 期望（来自 TD-S2-02）：
-        // P-H01-3 顺序 C08 → C13 → C14 → C11；最低分 645，末位考生 C11（675，志愿 2）
-        // C15（638、第 4 梯度、志愿 1）落选于 H-01，C11（675、第 3 梯度、志愿 2）录取
-        // H-04 零录取，余额 2；录取总数 15、未完成 2
+        RunState state = runFirstAndSecond(Fixtures.state(dataset));
+        PlanResolver resolver = new DatasetPlanResolver(dataset);
+        for (int batch : new int[]{3, 4}) {
+            List<Candidate> candidates = CandidateFactory.build(dataset, state, batch, Fixtures.YEAR);
+            new RankedBatchRunner().run(new BatchContext(batch, candidates, resolver, state,
+                    Fixtures.PARAMS, Fixtures.YEAR));
+        }
+
+        // A6：P-H01-3 录取顺序 C08 → C13 → C14 → C11（690/660/645/675）
+        List<AdmissionRecord> h01 = state.admissions().stream()
+                .filter(a -> a.planId() == 203).toList();
+        assertThat(h01).extracting(AdmissionRecord::studentId)
+                .containsExactly(107L, 112L, 113L, 110L);
+
+        // A7：最低录取分 645，末位考生却是 C11（675、志愿 2），二者不是同一个人
+        assertThat(h01.stream().mapToInt(AdmissionRecord::score).min().orElseThrow()).isEqualTo(645);
+        AdmissionRecord last = h01.get(h01.size() - 1);
+        assertThat(last.studentId()).isEqualTo(110L);
+        assertThat(last.score()).isEqualTo(675);
+        assertThat(last.seq()).isEqualTo(2);
+
+        // A8：C15（638、第 4 梯度、志愿 1）第三批落选于 H-01；C11（675、第 3 梯度、志愿 2）录取
+        assertThat(state.skipLogs().stream()
+                .filter(l -> l.studentId() == 114 && l.batch() == 3)
+                .map(SkipLog::reasonCode)).contains(ReasonCode.QUOTA_FULL);
+
+        // A10：H-04 零录取、余额 2
+        assertThat(state.balance(207).admitted()).isZero();
+        assertThat(state.balance(207).remain()).isEqualTo(2);
+
+        // 第四批：H-03 录取 C09、C12、C15
+        assertThat(state.admissions().stream().filter(a -> a.planId() == 206)
+                .map(AdmissionRecord::studentId).toList())
+                .containsExactly(108L, 111L, 114L);
+
+        // A11：全批录取 15 人，未录取只有 C16（600）、C17（599）
+        assertThat(state.admissions()).hasSize(15);
+        assertThat(state.studentStates().stream().filter(s -> !s.admitted())
+                .map(StudentAdmissionState::studentId))
+                .containsExactlyInAnyOrder(115L, 116L);
+        state.balances().forEach(PlanBalance::verify);
     }
 }
