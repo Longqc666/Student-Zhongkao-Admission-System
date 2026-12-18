@@ -67,6 +67,8 @@
 
 | AI-42 | 2026-12-15 | 3.7 四批断言补全 | AI 辅助按 #77 合并后的 Runner 解锁 S2EngineTest 中 @Disabled 的 A6–A10 断言，并更新 3.7 执行记录 | `backend/src/test/java/com/zhongkao/admission/engine/S2EngineTest.java`、`docs/testdata/3.7_断言测试用例.md` | 待何奕佳复核；本机 mvn test 65 项通过、0 跳过 | 何奕佳 |
 
+| AI-43 | 2026-12-16 | 查询统计三项补强（#38 复测意见） | AI 辅助：新增 /runs/{runCode}/students 接口；统计页区分未录取人数与剩余名额并补末位考生同分序号；查询页展示全部考生并可展开未录取原因 | `backend/src/main/java/com/zhongkao/admission/web/RunController.java`、`RunService.java`、`StudentStatusView.java`、`frontend/src/views/QueryView.vue`、`StatsView.vue`、`stats.ts` | 待何奕佳复核；后端测试与前端 28 项单测通过 | 何奕佳 |
+
 ## 3. 使用边界说明
 
 - 本周 AI 仅参与**文档整理、交叉检查、环境核查与任务登记**，未生成录取规则代码、测试结果或人工预期，因此不涉及“预期造假”风险。
@@ -108,3 +110,4 @@
 | v1.17 | 2026-12-15 | 登记 AI-40（使用与部署、交付核对、Release 文案与 README 同步）；核对最终测试计数 | 庞华杰（待复核） |
 | v1.18 | 2026-12-15 | 登记 AI-41（#64 导入规范化哈希/运行态批量写入优化与 M2 补评审记录准备） | 庞华杰（待复核） |
 | v1.19 | 2026-12-15 | 登记 AI-42（3.7 四批断言补全） | 何奕佳 |
+| v1.20 | 2026-12-16 | 登记 AI-43（#38 三项查询统计补强） | 何奕佳 |

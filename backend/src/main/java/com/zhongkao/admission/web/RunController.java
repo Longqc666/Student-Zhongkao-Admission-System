@@ -8,6 +8,7 @@ import com.zhongkao.admission.web.dto.CreateRunRequest;
 import com.zhongkao.admission.web.dto.ExecuteRequest;
 import com.zhongkao.admission.web.dto.ReconcileResponse;
 import com.zhongkao.admission.web.dto.RunView;
+import com.zhongkao.admission.web.dto.StudentStatusView;
 import com.zhongkao.admission.web.dto.TransferView;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -47,6 +48,11 @@ public class RunController {
     public List<AdmissionView> admissions(@PathVariable String runCode,
                                           @RequestParam(required = false) Integer batch) {
         return runService.admissions(runCode, batch);
+    }
+
+    @GetMapping("/{runCode}/students")
+    public List<StudentStatusView> students(@PathVariable String runCode) {
+        return runService.students(runCode);
     }
 
     @GetMapping("/{runCode}/balances")
