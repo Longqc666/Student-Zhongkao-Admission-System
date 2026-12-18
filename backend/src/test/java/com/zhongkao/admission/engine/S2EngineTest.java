@@ -13,8 +13,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 /**
  * S2 四批贯通场景（docs/testdata/S2_四批贯通_预期结果.md v0.1）。
  *
- * <p>当前只覆盖第一、二批与结转：第 3、4 批的 Runner 尚未实现，RunService 也拒绝四批运行，
- * 因此 A6/A7/A8/A10/A14 用 {@code @Disabled} 标出，等 #24/#25 落地后再补。
+ * <p>当前覆盖第一至第四批与结转：#77 合并后第三、四批已有 RankedBatchRunner，
+ * A6/A7/A8/A10/A14 断言已启用。
  *
  * <p>期望值来自推演文档，而该文档仍是 AI 辅助草稿，须何奕佳手工重推、第二人独立复核后才作为验收依据；
  * 本测试只作实现回归。
