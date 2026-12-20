@@ -194,4 +194,31 @@ class S2EngineTest {
                 .containsExactlyInAnyOrder(115L, 116L);
         state.balances().forEach(PlanBalance::verify);
     }
+
+    @Test
+    void belowCityLineLogsAreBatchLevelInAllRankedBatches() {
+        RunState state = runFirstAndSecond(Fixtures.state(dataset));
+        PlanResolver resolver = new DatasetPlanResolver(dataset);
+        for (int batch : new int[]{3, 4}) {
+            List<Candidate> candidates = CandidateFactory.build(dataset, state, batch, Fixtures.YEAR);
+            new RankedBatchRunner().run(new BatchContext(batch, candidates, resolver, state,
+                    Fixtures.PARAMS, Fixtures.YEAR));
+        }
+
+        // #84: C17 (599 < L=600) is filtered before any plan or volunteer is processed.
+        List<SkipLog> logs = state.skipLogs().stream()
+                .filter(log -> log.studentId() == 116L && log.batch() >= 2)
+                .toList();
+        assertThat(logs).extracting(SkipLog::batch).containsExactly(2, 3, 4);
+        assertThat(logs).allSatisfy(log -> {
+            assertThat(log.reasonCode()).isEqualTo(ReasonCode.BELOW_LINE);
+            assertThat(log.seq()).isNull();
+            assertThat(log.planId()).isNull();
+            assertThat(log.schoolId()).isNull();
+            assertThat(log.remainBefore()).isNull();
+        });
+        assertThat(state.isAdmitted(116L)).isFalse();
+        assertThat(state.admissions()).hasSize(15);
+        state.balances().forEach(PlanBalance::verify);
+    }
 }

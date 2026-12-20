@@ -1,0 +1,5 @@
+school_no,name,school_type,has_batch1,has_batch2,has_batch3,has_batch4
+S-A,A 中学,SENIOR,0,1,1,0
+S-B,B 中学,SENIOR,0,1,1,0
+J-甲,甲初中,JUNIOR,0,0,0,0
+J-乙,乙初中,JUNIOR,0,0,0,0
