@@ -1,0 +1,9 @@
+year,school_no,batch,category,capacity,control_line,junior_school_no
+2026,S-A,2,QUOTA,4,,
+2026,S-A,2,QUOTA,1,600,J-甲
+2026,S-A,2,QUOTA,3,600,J-乙
+2026,S-B,2,QUOTA,2,,
+2026,S-B,2,QUOTA,1,700,J-甲
+2026,S-B,2,QUOTA,1,700,J-乙
+2026,S-A,3,UNIFIED,4,,
+2026,S-B,3,UNIFIED,2,,
