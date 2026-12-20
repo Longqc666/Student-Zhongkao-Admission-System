@@ -1,0 +1,42 @@
+{
+  "config": {
+    "delta": 40,
+    "g1": 720,
+    "high_schools": 150,
+    "junior_schools": 500,
+    "l_min": 600,
+    "quota_feeders": 16,
+    "score_max": 810,
+    "seat_percent": 70,
+    "seed": 20261208,
+    "students": 150000,
+    "year": 2026
+  },
+  "files": {
+    "choice.csv": {
+      "rows": 1112392,
+      "sha256": "a134fad2a68283b452d715216101b1fe97d205d79e1aadf5b0a0cd7423bfc4cd"
+    },
+    "plan.csv": {
+      "rows": 2220,
+      "sha256": "d3acb473a1650911371cbe10004f94be3f30dc2b9c297a6cf30b04f4ebeacf5e"
+    },
+    "qualification.csv": {
+      "rows": 14653,
+      "sha256": "d1ce59e167b62565a4e4c25488578b078640d75b1d2fc99c6fb7698449384193"
+    },
+    "rule_param.csv": {
+      "rows": 1,
+      "sha256": "2a4aa87416fe5542f4de8b69b6295077b2d319982ba5c884e33aee4faa9469c9"
+    },
+    "school.csv": {
+      "rows": 650,
+      "sha256": "d9cd32695cccc55bd6641a4d8df1b35bc8c56ec46a870cc46ace35753f11ffa3"
+    },
+    "student.csv": {
+      "rows": 150000,
+      "sha256": "f3e5e18a21f837d78f6d424fdc98e900596cd616b3617121020bd76b71ba1030"
+    }
+  },
+  "format_version": 1
+}
