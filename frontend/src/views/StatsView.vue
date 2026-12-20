@@ -137,6 +137,34 @@ async function load() {
         </li>
       </ul>
 
+      <h3>学校总体统计</h3>
+      <p class="muted">按学校汇总所有批次、所有计划：有效名额与录取人数为计划级合计；计划级、分批的明细见下一张表。</p>
+      <div class="table-container">
+        <table>
+          <caption class="visually-hidden">各学校总体统计</caption>
+          <thead>
+            <tr>
+              <th scope="col">学校</th>
+              <th scope="col">计划数</th>
+              <th scope="col">涉及批次</th>
+              <th scope="col">有效名额</th>
+              <th scope="col">录取人数</th>
+              <th scope="col">完成率</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="school in summary.schools" :key="school.schoolCode">
+              <td>{{ school.schoolName }}（{{ school.schoolCode }}）</td>
+              <td>{{ school.planCount }}</td>
+              <td>{{ school.batches.map((batch) => `第 ${batch} 批`).join('、') }}</td>
+              <td>{{ school.quota }}</td>
+              <td>{{ school.admittedCount }}</td>
+              <td>{{ formatRate(school.completionRate) }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
       <h3>各计划最低录取分与末位考生</h3>
       <p class="muted">两者分别计算：最低分取已录考生最小总分，末位考生取录取顺序最后一位，不能互相顶替。</p>
       <button type="button" class="export" :disabled="!canExport" @click="exportPlans">导出计划统计 CSV</button>

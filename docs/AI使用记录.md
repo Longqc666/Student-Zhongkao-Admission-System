@@ -82,6 +82,7 @@
 | AI-53 | 2026-12-20 | 回归测试报告 v0.3 | AI 辅助纳入 12-20 双库独立回归、#94 F-01 手工录入测试结果与 #95 优化前后性能对比 | `docs/回归测试报告.md` | 待何奕佳与组长复核；人工事项未代签 | 何奕佳 |
 | AI-54 | 2026-12-20 | #33 录取明细流式 CSV 导出 | AI 辅助新增 GET /runs/{runCode}/admissions/export 流式导出、前端查询页导出按钮与导入集成测试 | `backend/src/main/java/com/zhongkao/admission/repository/RunRepository.java`、`RunService.java`、`RunController.java`、`frontend/src/views/QueryView.vue`、`backend/src/test/java/com/zhongkao/admission/ExportIntegrationTest.java` | 待何奕佳复核；后端 69 项、前端 30 项通过 | 何奕佳 |
 | AI-55 | 2026-12-20 | 个人答辩讲稿与操作卡（#42） | AI 辅助整理何奕佳个人讲稿、现场操作卡与问答要点 | `docs/演示材料/何奕佳_个人答辩讲稿与操作卡.md` | 待何奕佳核实用于彩排 | 何奕佳 |
+| AI-56 | 2026-12-20 | 查询页批次筛选与学校总体统计 | AI 辅助在 QueryView 增加批次筛选（第 1～4 批录取/未录取）；在 stats.ts 增加 summarizeSchools 并在 StatsView 展示学校总体统计表 | `frontend/src/views/QueryView.vue`、`frontend/src/stats.ts`、`frontend/src/views/StatsView.vue`、`frontend/src/stats.test.ts` | 待何奕佳复核；前端 32 项单测与 build 通过 | 何奕佳 |
 
 ## 3. 使用边界说明
 
@@ -138,3 +139,4 @@
 | v3.0 | 2026-12-20 | 登记 AI-53（回归测试报告 v0.3） | 何奕佳 |
 | v3.1 | 2026-12-20 | 登记 AI-54（#33 流式导出） | 何奕佳 |
 | v3.2 | 2026-12-20 | 登记 AI-55（个人答辩讲稿） | 何奕佳 |
+| v3.3 | 2026-12-20 | 登记 AI-56（查询页批次筛选与学校总体统计） | 何奕佳 |

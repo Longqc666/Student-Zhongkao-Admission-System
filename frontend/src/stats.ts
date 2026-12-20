@@ -18,6 +18,16 @@ export interface DistributionBand {
   count: number
 }
 
+export interface SchoolStat {
+  schoolCode: string
+  schoolName: string
+  planCount: number
+  quota: number
+  admittedCount: number
+  completionRate: number | null
+  batches: number[]
+}
+
 export interface RunSummary {
   admittedCount: number
   /** 实际未录取人数 = 考生总数 - 已录取人数；缺考生总数时为 null。 */
@@ -29,7 +39,38 @@ export interface RunSummary {
   totalQuota: number
   completionRate: number | null
   plans: PlanStat[]
+  /** 学校层面的汇总（跨计划、跨批次合计）；与计划级统计分开展示。 */
+  schools: SchoolStat[]
   distribution: DistributionBand[]
+}
+
+/** 按学校汇总计划级统计：计划数、有效名额、录取人数、完成率与涉及批次。 */
+export function summarizeSchools(plans: readonly PlanStat[]): SchoolStat[] {
+  const map = new Map<string, SchoolStat>()
+  for (const plan of plans) {
+    let school = map.get(plan.schoolCode)
+    if (!school) {
+      school = {
+        schoolCode: plan.schoolCode,
+        schoolName: plan.schoolName,
+        planCount: 0,
+        quota: 0,
+        admittedCount: 0,
+        completionRate: null,
+        batches: [],
+      }
+      map.set(plan.schoolCode, school)
+    }
+    school.planCount += 1
+    school.quota += plan.quota
+    school.admittedCount += plan.admittedCount
+    if (!school.batches.includes(plan.batch)) school.batches.push(plan.batch)
+  }
+  return [...map.values()].map((school) => ({
+    ...school,
+    batches: [...school.batches].sort((a, b) => a - b),
+    completionRate: school.quota === 0 ? null : school.admittedCount / school.quota,
+  }))
 }
 
 export function summarize(
@@ -76,6 +117,7 @@ export function summarize(
     totalQuota,
     completionRate: totalQuota === 0 ? null : admittedCount / totalQuota,
     plans,
+    schools: summarizeSchools(plans),
     distribution: distribution(admissions.map((a) => a.score), g1, delta, l),
   }
 }

@@ -26,13 +26,20 @@ const reasonLabel: Record<string, string> = {
   INVALID_CHOICE: '志愿无效',
 }
 
+const batchFilter = ref<'all' | '1' | '2' | '3' | '4' | 'unadmitted'>('all')
+
 const filtered = computed(() => {
   const key = keyword.value.trim().toLowerCase()
-  if (!key) return students.value
-  return students.value.filter((item) =>
-    [item.studentCode, item.name, item.juniorCode, item.schoolName ?? '', item.planCode ?? '']
-      .some((field) => field.toLowerCase().includes(key)),
-  )
+  return students.value.filter((item) => {
+    if (batchFilter.value === 'unadmitted') {
+      if (item.admitted) return false
+    } else if (batchFilter.value !== 'all') {
+      if (!item.admitted || String(item.batch) !== batchFilter.value) return false
+    }
+    if (!key) return true
+    return [item.studentCode, item.name, item.juniorCode, item.schoolName ?? '', item.planCode ?? '']
+      .some((field) => field.toLowerCase().includes(key))
+  })
 })
 
 const admittedCount = computed(() => students.value.filter((item) => item.admitted).length)
@@ -123,6 +130,15 @@ async function loadAllUnadmitted() {
       <div class="toolbar">
         <label for="query-keyword">筛选</label>
         <input id="query-keyword" v-model="keyword" placeholder="考生编号、姓名、初中、学校或计划编号">
+        <label for="query-batch">批次</label>
+        <select id="query-batch" v-model="batchFilter">
+          <option value="all">全部</option>
+          <option value="1">第 1 批录取</option>
+          <option value="2">第 2 批录取</option>
+          <option value="3">第 3 批录取</option>
+          <option value="4">第 4 批录取</option>
+          <option value="unadmitted">未录取</option>
+        </select>
         <span class="muted">筛选后 {{ filtered.length }} 条</span>
         <button type="button" :disabled="!unadmittedCount" @click="loadAllUnadmitted">展开全部未录取原因</button>
         <a class="export" :href="exportUrl" download>导出录取明细 CSV</a>
@@ -215,6 +231,7 @@ async function loadAllUnadmitted() {
 h2 { margin: 0 0 14px; font-size: 18px; }
 .toolbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 14px; }
 .toolbar input { padding: 6px 10px; border: 1px solid #cbd5e1; border-radius: 6px; font: inherit; min-width: 220px; }
+.toolbar select { padding: 6px 8px; border: 1px solid #cbd5e1; border-radius: 6px; font: inherit; }
 .summary { margin: 0 0 8px; color: #334155; }
 .export { padding: 4px 10px; border: 1px solid #cbd5e1; border-radius: 6px; background: #e0eaff; color: #1e3a8a; text-decoration: none; }
 .table-container { overflow: auto; }
