@@ -80,6 +80,7 @@
 | AI-52 | 2026-12-20 | PR #95 合并后性能对比与文档状态同步 | AI 辅助合并 #95，并把性能报告 v1.5 §12 的 #83 前后控制变量结果、F-01 已合入与最新 68 项/30 项测试状态同步到 README、设计报告、交付清单、使用与部署、回归报告和演示材料 | `README.md`、`docs/交付核对清单.md`、`docs/使用与部署.md`、`docs/设计报告.md`、`docs/回归测试报告.md`、`docs/演示材料/`、`docs/AI使用记录.md` | 待组长复核；不改人工签字、贡献比例与测试结论来源 | 庞华杰（待复核） |
 
 | AI-53 | 2026-12-20 | 回归测试报告 v0.3 | AI 辅助纳入 12-20 双库独立回归、#94 F-01 手工录入测试结果与 #95 优化前后性能对比 | `docs/回归测试报告.md` | 待何奕佳与组长复核；人工事项未代签 | 何奕佳 |
+| AI-54 | 2026-12-20 | #33 录取明细流式 CSV 导出 | AI 辅助新增 GET /runs/{runCode}/admissions/export 流式导出、前端查询页导出按钮与导入集成测试 | `backend/src/main/java/com/zhongkao/admission/repository/RunRepository.java`、`RunService.java`、`RunController.java`、`frontend/src/views/QueryView.vue`、`backend/src/test/java/com/zhongkao/admission/ExportIntegrationTest.java` | 待何奕佳复核；后端 69 项、前端 30 项通过 | 何奕佳 |
 
 ## 3. 使用边界说明
 
@@ -134,3 +135,4 @@
 | v1.29 | 2026-12-20 | 登记 AI-51（F-01 手工录入、修改与双库验证） | 练悦（待复核） |
 | v1.30 | 2026-12-20 | 登记 AI-52（#95 合并后性能对比与文档状态同步） | 庞华杰（待复核） |
 | v3.0 | 2026-12-20 | 登记 AI-53（回归测试报告 v0.3） | 何奕佳 |
+| v3.1 | 2026-12-20 | 登记 AI-54（#33 流式导出） | 何奕佳 |

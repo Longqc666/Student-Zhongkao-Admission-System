@@ -42,6 +42,8 @@ function reasonText(code: string): string {
   return reasonLabel[code] ?? code
 }
 
+const exportUrl = computed(() => `/api/v1/runs/${encodeURIComponent(loadedCode.value)}/admissions/export`)
+
 async function load() {
   const code = runCode.value.trim()
   if (!code) {
@@ -123,6 +125,7 @@ async function loadAllUnadmitted() {
         <input id="query-keyword" v-model="keyword" placeholder="考生编号、姓名、初中、学校或计划编号">
         <span class="muted">筛选后 {{ filtered.length }} 条</span>
         <button type="button" :disabled="!unadmittedCount" @click="loadAllUnadmitted">展开全部未录取原因</button>
+        <a class="export" :href="exportUrl" download>导出录取明细 CSV</a>
       </div>
 
       <div class="table-container">
@@ -213,6 +216,7 @@ h2 { margin: 0 0 14px; font-size: 18px; }
 .toolbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 14px; }
 .toolbar input { padding: 6px 10px; border: 1px solid #cbd5e1; border-radius: 6px; font: inherit; min-width: 220px; }
 .summary { margin: 0 0 8px; color: #334155; }
+.export { padding: 4px 10px; border: 1px solid #cbd5e1; border-radius: 6px; background: #e0eaff; color: #1e3a8a; text-decoration: none; }
 .table-container { overflow: auto; }
 table { width: 100%; border-collapse: collapse; font-size: 14px; }
 th, td { padding: 8px 8px; border-bottom: 1px solid #e2e8f0; text-align: left; white-space: nowrap; }

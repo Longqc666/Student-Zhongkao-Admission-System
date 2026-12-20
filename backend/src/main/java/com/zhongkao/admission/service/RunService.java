@@ -35,6 +35,8 @@ import com.zhongkao.admission.web.dto.TransferView;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.io.IOException;
+import java.io.Writer;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -191,6 +193,15 @@ public class RunService {
         return runRepository.admissionLogs(loadRun(runCode).id(), studentCode);
     }
 
+
+    /** 录取明细流式 CSV：先写 UTF-8 BOM 与表头，再由 JDBC 逐行写出。 */
+    public void exportAdmissions(String runCode, Writer writer) throws IOException {
+        SimulationRun run = loadRun(runCode);
+        writer.write('\uFEFF');
+        writer.write("录取顺序,考生编号,姓名,总分,同分序号,批次,志愿序号,学校编号,学校名称,计划编号\r\n");
+        runRepository.exportAdmissions(run.id(), writer);
+        writer.flush();
+    }
     public List<StudentStatusView> students(String runCode) {
         SimulationRun run = loadRun(runCode);
         Dataset dataset = datasetRepository.load(run.dataVersion());
