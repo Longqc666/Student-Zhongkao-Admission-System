@@ -1,10 +1,13 @@
 package com.zhongkao.admission;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
@@ -18,6 +21,8 @@ import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -35,6 +40,65 @@ class CsvImportIntegrationTest {
     MockMvc mvc;
     @Autowired
     JdbcTemplate jdbc;
+    @Autowired
+    ObjectMapper mapper;
+
+    @Test
+    void importedVersionCanBeEditedAsDraftWithoutChangingOriginal() throws Exception {
+        Map<String, byte[]> s2 = new LinkedHashMap<>();
+        for (String name : FILES) {
+            s2.put(name, Files.readAllBytes(Path.of("..", "docs", "testdata", "S2", name)));
+        }
+        MvcResult imported = mvc.perform(withFiles(multipart("/api/v1/imports"), s2)
+                        .param("importRequestId", "manual-draft-s2"))
+                .andExpect(status().isOk())
+                .andReturn();
+        String version = mapper.readTree(imported.getResponse().getContentAsByteArray()).get("datasetId").asText();
+        MvcResult fetched = mvc.perform(get("/api/v1/datasets/{version}/draft", version))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.students.length()").value(17))
+                .andExpect(jsonPath("$.plans.length()").value(8))
+                .andExpect(jsonPath("$.qualifications").isNotEmpty())
+                .andReturn();
+        ObjectNode draft = (ObjectNode) mapper.readTree(fetched.getResponse().getContentAsByteArray());
+        mvc.perform(post("/api/v1/imports").contentType(MediaType.APPLICATION_JSON).content(draft.toString()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.dataVersion").value(version))
+                .andExpect(jsonPath("$.reused").value(true));
+
+        ObjectNode duplicateDraft = draft.deepCopy();
+        ObjectNode duplicateSchool = (ObjectNode) duplicateDraft.withArray("juniorSchools").get(0).deepCopy();
+        duplicateSchool.put("code", draft.withArray("highSchools").get(0).get("code").asText());
+        duplicateDraft.withArray("juniorSchools").add(duplicateSchool);
+        ObjectNode duplicatePlan = (ObjectNode) duplicateDraft.withArray("plans").get(0).deepCopy();
+        duplicatePlan.put("code", "duplicate-plan");
+        duplicateDraft.withArray("plans").add(duplicatePlan);
+        MvcResult invalid = mvc.perform(post("/api/v1/imports/validate")
+                        .contentType(MediaType.APPLICATION_JSON).content(duplicateDraft.toString()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.valid").value(false))
+                .andReturn();
+        String invalidBody = invalid.getResponse().getContentAsString(java.nio.charset.StandardCharsets.UTF_8);
+        assertThat(invalidBody).contains("学校编号重复", "招生计划重复");
+
+        ObjectNode student = (ObjectNode) draft.withArray("students").get(0);
+        String code = student.get("code").asText();
+        String originalName = student.get("name").asText();
+        student.put("name", "修改后的考生");
+        mvc.perform(post("/api/v1/imports/validate").contentType(MediaType.APPLICATION_JSON).content(draft.toString()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.valid").value(true));
+        MvcResult saved = mvc.perform(post("/api/v1/imports").contentType(MediaType.APPLICATION_JSON).content(draft.toString()))
+                .andExpect(status().isOk())
+                .andReturn();
+        String editedVersion = mapper.readTree(saved.getResponse().getContentAsByteArray()).get("dataVersion").asText();
+        assertThat(editedVersion).isNotEqualTo(version);
+        assertThat(jdbc.queryForObject("SELECT name FROM student WHERE data_version=? AND student_no=?",
+                String.class, version, code)).isEqualTo(originalName);
+        assertThat(jdbc.queryForObject("SELECT name FROM student WHERE data_version=? AND student_no=?",
+                String.class, editedVersion, code)).isEqualTo("修改后的考生");
+        mvc.perform(get("/api/v1/datasets/{version}/draft", "unknown")).andExpect(status().isNotFound());
+    }
 
     @Test
     void S1_csv_validate_import_and_repeat() throws Exception {

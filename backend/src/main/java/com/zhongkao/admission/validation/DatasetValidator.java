@@ -57,8 +57,8 @@ public final class DatasetValidator {
         }
         Set<String> juniorCodes = new HashSet<>();
         for (JuniorSchool school : dataset.juniorSchools()) {
-            if (!juniorCodes.add(school.code())) {
-                issues.add(ValidationIssue.error("V-01", "juniorSchool", school.code(), "code", "初中编号重复"));
+            if (!juniorCodes.add(school.code()) || highCodes.contains(school.code())) {
+                issues.add(ValidationIssue.error("V-01", "juniorSchool", school.code(), "code", "学校编号重复"));
             }
         }
     }
@@ -143,9 +143,15 @@ public final class DatasetValidator {
 
     private void checkPlans(Dataset dataset, RunParams params, int year, List<ValidationIssue> issues) {
         Set<String> codes = new HashSet<>();
+        Set<String> keys = new HashSet<>();
         for (Plan plan : dataset.plans()) {
             if (!codes.add(plan.code())) {
                 issues.add(ValidationIssue.error("V-01", "plan", plan.code(), "code", "计划编号重复"));
+            }
+            String key = plan.schoolId() + ":" + plan.batch() + ":" + plan.category() + ":" + plan.juniorId();
+            if (!keys.add(key)) {
+                issues.add(ValidationIssue.error("V-01", "plan", plan.code(), "code",
+                        "同一高中、批次、类别及初中的招生计划重复"));
             }
             HighSchool school = dataset.highSchool(plan.schoolId());
             if (school == null) {
