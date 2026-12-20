@@ -3,7 +3,7 @@
 | 项目 | 内容 |
 | --- | --- |
 | 文档编号 | AI-01 |
-| 版本 | v1.21 |
+| 版本 | v1.22 |
 | 日期 | 2026-12-18 |
 | 维护人 | 庞华杰（组长） |
 | 状态 | 持续记录 |
@@ -70,6 +70,7 @@
 | AI-43 | 2026-12-16 | 查询统计三项补强（#38 复测意见） | AI 辅助：新增 /runs/{runCode}/students 接口；统计页区分未录取人数与剩余名额并补末位考生同分序号；查询页展示全部考生并可展开未录取原因 | `backend/src/main/java/com/zhongkao/admission/web/RunController.java`、`RunService.java`、`StudentStatusView.java`、`frontend/src/views/QueryView.vue`、`StatsView.vue`、`stats.ts` | 待何奕佳复核；后端测试与前端 28 项单测通过 | 何奕佳 |
 
 | AI-44 | 2026-12-18 | 设计报告定稿、#38 三项复测与 #42 演示材料同步 | Codex 辅助更新报告与文档，执行 main@d32c89c 的自动测试及 H2 + Edge 页面复测，按结果整理截图、证据和答辩稿 | `docs/设计报告.md`、`docs/复测记录_2026-12-18_练悦.md`、`docs/evidence/issue38-2026-12-18/`、`docs/images/2026-12-18-*.png`、`docs/演示材料/`、`README.md`、`docs/使用与部署.md`、`docs/交付核对清单.md` | 已实际运行：后端 66 项全过（0 跳过），前端 28 项通过且 build 成功，H2 + Edge 复测 9 项断言通过；待练悦本人复核确认，不代替 #38 负责人验收、人工预期、签字或贡献比例 | 练悦（待复核） |
+| AI-45 | 2026-12-18 | #15 / #38 / #42：S2 日志口径、回归断言与个人答辩准备 | Codex 辅助核对远程 Issue、PR 及 #84 后源码，修订 C17 日志口径、补 S2EngineTest 批次级原因断言及个人答辩稿；未生成或代签正式人工预期 | `docs/testdata/S2_第三四批推演_庞延新.md`、`docs/testdata/S2_第三四批推演_复核表_庞延新.md`、`backend/src/test/java/com/zhongkao/admission/engine/S2EngineTest.java`、`docs/演示材料/庞延新_个人答辩讲稿与操作卡.md` | 定向 `mvnw -B -Dtest=S2EngineTest test` 9 项通过；基于 `main@d32c89c` 加本分支变更全量 `mvnw -B verify` 67 项通过（0 失败、0 错误、0 跳过），前端 `npm ci`、`npm run build` 与 28 项单测通过；待庞延新本人核实，#15 复核与 G2/G6 仍待真实确认 | 庞延新（待本人核实） |
 
 ## 3. 使用边界说明
 
@@ -114,3 +115,4 @@
 | v1.19 | 2026-12-15 | 登记 AI-42（3.7 四批断言补全） | 何奕佳 |
 | v1.20 | 2026-12-16 | 登记 AI-43（#38 三项查询统计补强） | 何奕佳 |
 | v1.21 | 2026-12-18 | 登记 AI-44（设计报告定稿、#38 三项复测与 #42 演示材料同步） | 练悦（待复核） |
+| v1.22 | 2026-12-18 | 登记 AI-45（S2 日志口径、回归断言与个人答辩辅助）；编号顺延避开 #88 在审占用的 AI-44 | 庞延新（待本人核实） |
