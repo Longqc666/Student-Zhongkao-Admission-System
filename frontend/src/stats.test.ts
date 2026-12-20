@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { AdmissionView, BalanceView } from './types/api'
-import { distribution, formatRate, summarize } from './stats'
+import { distribution, formatRate, summarize, summarizeSchools } from './stats'
 
 const admission = (over: Partial<AdmissionView>): AdmissionView => ({
   studentId: 1,
@@ -163,5 +163,42 @@ describe('末位考生同分序号', () => {
       [balance({ initialQuota: 1, admitted: 1, remain: 0 })], 720, 40, 600, 1,
     )
     expect(summary.plans[0].lastStudent?.tieNo).toBe(2)
+  })
+})
+
+describe('summarizeSchools', () => {
+  it('按学校汇总跨计划、跨批次的有效名额与录取人数', () => {
+    const balances = [
+      balance({ planId: 200, planCode: 'P-A-1', schoolCode: 'S-A', schoolName: 'A 中学', batch: 1, initialQuota: 1, admitted: 1, remain: 0 }),
+      balance({ planId: 201, planCode: 'P-A-2', schoolCode: 'S-A', schoolName: 'A 中学', batch: 2, initialQuota: 2, admitted: 1, remain: 1 }),
+      balance({ planId: 202, planCode: 'P-B-4', schoolCode: 'S-B', schoolName: 'B 中学', batch: 4, initialQuota: 3, admitted: 0, remain: 3 }),
+    ]
+    const admissions = [
+      admission({ studentId: 1, planId: 200, planCode: 'P-A-1', batch: 1 }),
+      admission({ studentId: 2, planId: 201, planCode: 'P-A-2', batch: 2, seq: 2 }),
+    ]
+    const summary = summarize(admissions, balances, 720, 40, 600, 4)
+
+    expect(summary.schools).toHaveLength(2)
+    const a = summary.schools.find((school) => school.schoolCode === 'S-A')!
+    expect(a.planCount).toBe(2)
+    expect(a.quota).toBe(3)
+    expect(a.admittedCount).toBe(2)
+    expect(a.completionRate).toBeCloseTo(2 / 3)
+    expect(a.batches).toEqual([1, 2])
+
+    const b = summary.schools.find((school) => school.schoolCode === 'S-B')!
+    expect(b.planCount).toBe(1)
+    expect(b.admittedCount).toBe(0)
+    expect(b.completionRate).toBe(0)
+  })
+
+  it('学校总名额为 0 时完成率不适用', () => {
+    const plans = [{
+      planCode: 'P-Z', schoolCode: 'S-Z', schoolName: 'Z 中学', batch: 3, quota: 0,
+      admittedCount: 0, minScore: null, lastStudent: null,
+    }]
+    const schools = summarizeSchools(plans)
+    expect(schools[0].completionRate).toBeNull()
   })
 })
