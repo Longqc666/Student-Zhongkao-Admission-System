@@ -23,6 +23,9 @@ import org.springframework.jdbc.support.GeneratedKeyHolder;
 import org.springframework.jdbc.support.KeyHolder;
 import org.springframework.stereotype.Repository;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.io.Writer;
 import java.sql.PreparedStatement;
 import java.sql.Statement;
 import java.sql.Types;
@@ -343,6 +346,45 @@ public class RunRepository {
                 args);
     }
 
+
+    /** 录取明细按投档顺序流式写 CSV；不把全部行一次性读入内存。 */
+    public void exportAdmissions(long runId, Writer writer) throws IOException {
+        String sql = "SELECT r.order_no, s.student_no, s.name AS student_name, r.score, r.tie_seq, r.batch, "
+                + "r.choice_seq, hs.school_no, hs.name AS school_name, p.plan_no "
+                + "FROM admission_result r "
+                + "JOIN student s ON s.id = r.student_id "
+                + "JOIN plan p ON p.id = r.plan_id "
+                + "JOIN school hs ON hs.id = p.school_id "
+                + "WHERE r.run_id = ? ORDER BY r.order_no";
+        jdbc.query(sql, rs -> {
+            try {
+                writer.write(String.join(",",
+                        String.valueOf(rs.getLong("order_no")),
+                        csv(rs.getString("student_no")),
+                        csv(rs.getString("student_name")),
+                        String.valueOf(rs.getInt("score")),
+                        String.valueOf(rs.getInt("tie_seq")),
+                        String.valueOf(rs.getInt("batch")),
+                        String.valueOf(rs.getInt("choice_seq")),
+                        csv(rs.getString("school_no")),
+                        csv(rs.getString("school_name")),
+                        csv(rs.getString("plan_no"))));
+                writer.write("\r\n");
+            } catch (IOException exception) {
+                throw new UncheckedIOException(exception);
+            }
+        }, runId);
+    }
+
+    private static String csv(String value) {
+        if (value == null) {
+            return "";
+        }
+        if (value.contains(",") || value.contains("\"") || value.contains("\n") || value.contains("\r")) {
+            return "\"" + value.replace("\"", "\"\"") + "\"";
+        }
+        return value;
+    }
     public List<BalanceView> balances(long runId) {
         return jdbc.query("SELECT b.*, p.batch AS plan_batch, p.plan_no, p.category, hs.school_no, hs.name AS school_name, "
                         + "js.school_no AS junior_no, js.name AS junior_name "

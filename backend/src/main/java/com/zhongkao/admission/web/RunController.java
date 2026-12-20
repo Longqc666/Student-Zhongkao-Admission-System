@@ -10,6 +10,7 @@ import com.zhongkao.admission.web.dto.ReconcileResponse;
 import com.zhongkao.admission.web.dto.RunView;
 import com.zhongkao.admission.web.dto.StudentStatusView;
 import com.zhongkao.admission.web.dto.TransferView;
+import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -17,6 +18,11 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+
+import java.io.IOException;
+import java.io.OutputStreamWriter;
+import java.io.Writer;
+import java.nio.charset.StandardCharsets;
 
 import java.util.List;
 
@@ -50,6 +56,16 @@ public class RunController {
         return runService.admissions(runCode, batch);
     }
 
+
+    @GetMapping(value = "/{runCode}/admissions/export", produces = "text/csv;charset=UTF-8")
+    public void exportAdmissions(@PathVariable String runCode, HttpServletResponse response) throws IOException {
+        response.setContentType("text/csv;charset=UTF-8");
+        response.setCharacterEncoding("UTF-8");
+        response.setHeader("Content-Disposition", "attachment; filename=\"admissions-" + runCode + ".csv\"");
+        try (Writer writer = new OutputStreamWriter(response.getOutputStream(), StandardCharsets.UTF_8)) {
+            runService.exportAdmissions(runCode, writer);
+        }
+    }
     @GetMapping("/{runCode}/students")
     public List<StudentStatusView> students(@PathVariable String runCode) {
         return runService.students(runCode);
