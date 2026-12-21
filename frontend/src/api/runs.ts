@@ -36,7 +36,7 @@ export const runs = {
     size: number
     keyword: string
     batch: string
-  }) => {
+  }, signal?: AbortSignal) => {
     const params = new URLSearchParams({
       page: String(query.page),
       size: String(query.size),
@@ -45,6 +45,7 @@ export const runs = {
     })
     return request<StudentPageView>(
       `/runs/${encodeURIComponent(runCode)}/students/page?${params.toString()}`,
+      { signal },
     )
   },
   admissionLogs: (runCode: string, studentCode: string) => request<AdmissionLogView[]>(
