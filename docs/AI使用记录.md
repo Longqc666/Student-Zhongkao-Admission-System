@@ -83,6 +83,7 @@
 | AI-54 | 2026-12-20 | #33 录取明细流式 CSV 导出 | AI 辅助新增 GET /runs/{runCode}/admissions/export 流式导出、前端查询页导出按钮与导入集成测试 | `backend/src/main/java/com/zhongkao/admission/repository/RunRepository.java`、`RunService.java`、`RunController.java`、`frontend/src/views/QueryView.vue`、`backend/src/test/java/com/zhongkao/admission/ExportIntegrationTest.java` | 待何奕佳复核；后端 69 项、前端 30 项通过 | 何奕佳 |
 | AI-55 | 2026-12-20 | 个人答辩讲稿与操作卡（#42） | AI 辅助整理何奕佳个人讲稿、现场操作卡与问答要点 | `docs/演示材料/何奕佳_个人答辩讲稿与操作卡.md` | 待何奕佳核实用于彩排 | 何奕佳 |
 | AI-56 | 2026-12-20 | 查询页批次筛选与学校总体统计 | AI 辅助在 QueryView 增加批次筛选（第 1～4 批录取/未录取）；在 stats.ts 增加 summarizeSchools 并在 StatsView 展示学校总体统计表 | `frontend/src/views/QueryView.vue`、`frontend/src/stats.ts`、`frontend/src/views/StatsView.vue`、`frontend/src/stats.test.ts` | 待何奕佳复核；前端 32 项单测与 build 通过 | 何奕佳 |
+| AI-57 | 2026-12-21 | 十五万考生投档、查询性能与前端交互 | Codex 辅助实现分数分桶、分批增量写入、统计聚合、分页索引、固定表头以及筛选与执行反馈 | `backend/`、`frontend/` 与 S2 回归断言 | 待庞延新及组员复核。实测数据和环境以交接包中的原始记录为准 | 庞延新（待本人核实） |
 
 ## 3. 使用边界说明
 
@@ -140,3 +141,4 @@
 | v3.1 | 2026-12-20 | 登记 AI-54（#33 流式导出） | 何奕佳 |
 | v3.2 | 2026-12-20 | 登记 AI-55（个人答辩讲稿） | 何奕佳 |
 | v3.3 | 2026-12-20 | 登记 AI-56（查询页批次筛选与学校总体统计） | 何奕佳 |
+| v3.4 | 2026-12-21 | 登记 AI-57（十五万考生性能与页面交互优化） | 庞延新（待核实） |
