@@ -1,4 +1,5 @@
 import { request } from './client'
+import type { RunStatistics } from '../stats'
 import type {
   AdmissionLogView,
   AdmissionView,
@@ -31,6 +32,7 @@ export const runs = {
     return request<AdmissionView[]>(`/runs/${encodeURIComponent(runCode)}/admissions${suffix}`)
   },
   students: (runCode: string) => request<StudentStatusView[]>(`/runs/${encodeURIComponent(runCode)}/students`),
+  statistics: (runCode: string) => request<RunStatistics>(`/runs/${encodeURIComponent(runCode)}/statistics`),
   studentsPage: (runCode: string, query: {
     page: number
     size: number
