@@ -14,9 +14,8 @@ import java.util.TreeMap;
 
 /** 第二至第四批共用的梯度、志愿轮次和计划内排序。 */
 public final class RankedBatchRunner implements BatchRunner {
-    private static final Comparator<Candidate> PLAN_ORDER = Comparator
-            .comparingInt(Candidate::score).reversed()
-            .thenComparingInt(Candidate::tieNo)
+    private static final Comparator<Candidate> SAME_SCORE_ORDER = Comparator
+            .comparingInt(Candidate::tieNo)
             .thenComparingLong(Candidate::id);
 
     @Override
@@ -30,29 +29,36 @@ public final class RankedBatchRunner implements BatchRunner {
         // 按梯度、志愿序号、计划 ID 依次分组。分组时还不知道前一志愿能否录取。
         Map<Integer, Map<Integer, Map<Long, List<Choice>>>> rounds = new TreeMap<>();
 
+        // 每个考生只参加一次分数桶内排序，各志愿继承这份顺序。
+        Map<Integer, List<Candidate>> byScore = new TreeMap<>(Comparator.reverseOrder());
         for (Candidate candidate : context.candidates()) {
             if (state.isAdmitted(candidate.id())) {
                 continue;
             }
-            int gradient = GradientLine.bucket(candidate.score(), context.params());
-            if (gradient == 0) {
+            if (candidate.score() < context.params().l()) {
                 state.skipStudent(candidate.id(), batch.code(), ReasonCode.BELOW_LINE);
                 skipped++;
                 continue;
             }
-            for (Volunteer volunteer : candidate.volunteers(batch.code())) {
-                if (volunteer.seq() > batch.volunteerLimit()) {
-                    continue;
+            byScore.computeIfAbsent(candidate.score(), ignored -> new ArrayList<>()).add(candidate);
+        }
+
+        for (List<Candidate> sameScore : byScore.values()) {
+            sameScore.sort(SAME_SCORE_ORDER);
+            int gradient = GradientLine.bucket(sameScore.getFirst().score(), context.params());
+            var bySeq = rounds.computeIfAbsent(gradient, ignored -> new TreeMap<>());
+            for (Candidate candidate : sameScore) {
+                for (Volunteer volunteer : candidate.volunteers(batch.code())) {
+                    if (volunteer.seq() > batch.volunteerLimit()) {
+                        continue;
+                    }
+                    Plan plan = context.resolver().resolve(context.year(), volunteer.schoolId(),
+                            batch.code(), candidate.juniorId());
+                    long planKey = plan == null ? Long.MIN_VALUE : plan.id();
+                    var byPlan = bySeq.computeIfAbsent(volunteer.seq(), ignored -> new TreeMap<>());
+                    byPlan.computeIfAbsent(planKey, ignored -> new ArrayList<>())
+                            .add(new Choice(candidate, volunteer, plan));
                 }
-                // 第二批用考生所属初中定位子计划，即使同高中其他初中还有余额也不能借用。
-                Plan plan = context.resolver().resolve(context.year(), volunteer.schoolId(),
-                        batch.code(), candidate.juniorId());
-                // 查不到计划的志愿也要等到对应轮次，才知道是否需要记录原因。
-                long planKey = plan == null ? Long.MIN_VALUE : plan.id();
-                var bySeq = rounds.computeIfAbsent(gradient, ignored -> new TreeMap<>());
-                var byPlan = bySeq.computeIfAbsent(volunteer.seq(), ignored -> new TreeMap<>());
-                var choices = byPlan.computeIfAbsent(planKey, ignored -> new ArrayList<>());
-                choices.add(new Choice(candidate, volunteer, plan));
             }
         }
 
@@ -60,7 +66,6 @@ public final class RankedBatchRunner implements BatchRunner {
         for (var bySeq : rounds.values()) {
             for (var byPlan : bySeq.values()) {
                 for (List<Choice> choices : byPlan.values()) {
-                    choices.sort(Comparator.comparing(Choice::candidate, PLAN_ORDER));
                     for (Choice choice : choices) {
                         // 靠前的志愿已录取，后面的志愿无需再查余额或记录落选。
                         if (state.isAdmitted(choice.candidate().id())) {
