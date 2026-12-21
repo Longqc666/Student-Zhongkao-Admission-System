@@ -6,6 +6,7 @@ import type {
   CreateRunRequest,
   ReconcileResponse,
   RunView,
+  StudentPageView,
   StudentStatusView,
   TransferView,
 } from '../types/api'
@@ -30,6 +31,22 @@ export const runs = {
     return request<AdmissionView[]>(`/runs/${encodeURIComponent(runCode)}/admissions${suffix}`)
   },
   students: (runCode: string) => request<StudentStatusView[]>(`/runs/${encodeURIComponent(runCode)}/students`),
+  studentsPage: (runCode: string, query: {
+    page: number
+    size: number
+    keyword: string
+    batch: string
+  }) => {
+    const params = new URLSearchParams({
+      page: String(query.page),
+      size: String(query.size),
+      keyword: query.keyword,
+      batch: query.batch,
+    })
+    return request<StudentPageView>(
+      `/runs/${encodeURIComponent(runCode)}/students/page?${params.toString()}`,
+    )
+  },
   admissionLogs: (runCode: string, studentCode: string) => request<AdmissionLogView[]>(
     `/runs/${encodeURIComponent(runCode)}/students/${encodeURIComponent(studentCode)}/admission-logs`,
   ),

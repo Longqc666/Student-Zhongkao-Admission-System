@@ -1,20 +1,23 @@
 <script setup lang="ts">
 // 4.7 统计与导出：计划数、录取数、完成率、未录取数、分数分布、最低录取分与末位考生。
 // 最低分与末位考生分别计算；无人录取显示"无"（DEC-07）。
-import { computed, ref } from 'vue'
+import { computed, ref, shallowRef } from 'vue'
 import { runs } from '../api/runs'
 import { downloadCsv, toCsv } from '../export'
 import { formatRate, summarize } from '../stats'
+import { useDatasets } from '../stores/datasets'
 import type { AdmissionView, BalanceView, RunView } from '../types/api'
 
+const { datasets, refreshDatasets } = useDatasets()
 const runCode = ref(localStorage.getItem('zk.runCode') ?? '')
 const g1 = ref(720)
 const delta = ref(40)
 const l = ref(600)
 const loading = ref(false)
 const error = ref('')
-const admissions = ref<AdmissionView[]>([])
-const balances = ref<BalanceView[]>([])
+// 大数据量用 shallowRef，避免为成千上万条记录建立深层响应式代理。
+const admissions = shallowRef<AdmissionView[]>([])
+const balances = shallowRef<BalanceView[]>([])
 const run = ref<RunView | null>(null)
 const loadedCode = ref('')
 const loaded = ref(false)
@@ -65,13 +68,18 @@ async function load() {
   error.value = ''
   loaded.value = false
   try {
-    const [admissionResult, balanceResult, runResult, studentResult] = await Promise.all([
+    const [admissionResult, balanceResult, runResult] = await Promise.all([
       runs.admissions(code),
       runs.balances(code),
       runs.get(code),
-      runs.students(code),
     ])
-    totalStudents.value = studentResult.length
+    // 未录取人数只需要考生总数，用数据版本里的计数，避免为拿一个数字下载 15 万条考生记录。
+    let dataset = datasets.value.find((item) => item.dataVersion === runResult.dataVersion)
+    if (!dataset) {
+      await refreshDatasets()
+      dataset = datasets.value.find((item) => item.dataVersion === runResult.dataVersion)
+    }
+    totalStudents.value = dataset?.studentCount ?? null
     admissions.value = admissionResult
     balances.value = balanceResult
     run.value = runResult

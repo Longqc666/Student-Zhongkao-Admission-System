@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // 4.3 投档执行：选数据版本 → 创建运行 → 按批或完整执行 → 查看余额、结转与对账。
 // 运行范围由 totalBatches 决定（2=前两批，4=四批完整）；批次必须按顺序执行。
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, shallowRef } from 'vue'
 import { runs } from '../api/runs'
 import { useDatasets } from '../stores/datasets'
 import type { BalanceView, ReconcileResponse, RunView, TransferView } from '../types/api'
@@ -17,8 +17,9 @@ const maxScore = ref(810)
 const totalBatches = ref(2)
 
 const run = ref<RunView | null>(null)
-const balances = ref<BalanceView[]>([])
-const transfers = ref<TransferView[]>([])
+// 计划余额行数随学校/初中规模增长，用 shallowRef 避免深层代理开销。
+const balances = shallowRef<BalanceView[]>([])
+const transfers = shallowRef<TransferView[]>([])
 const reconcile = ref<ReconcileResponse | null>(null)
 
 const loadCode = ref(localStorage.getItem('zk.runCode') ?? '')

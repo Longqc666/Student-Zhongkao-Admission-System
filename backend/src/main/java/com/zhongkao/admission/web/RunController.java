@@ -8,6 +8,7 @@ import com.zhongkao.admission.web.dto.CreateRunRequest;
 import com.zhongkao.admission.web.dto.ExecuteRequest;
 import com.zhongkao.admission.web.dto.ReconcileResponse;
 import com.zhongkao.admission.web.dto.RunView;
+import com.zhongkao.admission.web.dto.StudentPageView;
 import com.zhongkao.admission.web.dto.StudentStatusView;
 import com.zhongkao.admission.web.dto.TransferView;
 import jakarta.servlet.http.HttpServletResponse;
@@ -69,6 +70,15 @@ public class RunController {
     @GetMapping("/{runCode}/students")
     public List<StudentStatusView> students(@PathVariable String runCode) {
         return runService.students(runCode);
+    }
+
+    @GetMapping("/{runCode}/students/page")
+    public StudentPageView studentsPage(@PathVariable String runCode,
+                                        @RequestParam(required = false) Integer page,
+                                        @RequestParam(required = false) Integer size,
+                                        @RequestParam(required = false) String keyword,
+                                        @RequestParam(required = false) String batch) {
+        return runService.studentsPage(runCode, page, size, keyword, batch);
     }
 
     @GetMapping("/{runCode}/balances")

@@ -30,6 +30,7 @@ import com.zhongkao.admission.web.dto.CreateRunRequest;
 import com.zhongkao.admission.web.dto.ExecuteRequest;
 import com.zhongkao.admission.web.dto.ReconcileResponse;
 import com.zhongkao.admission.web.dto.RunView;
+import com.zhongkao.admission.web.dto.StudentPageView;
 import com.zhongkao.admission.web.dto.StudentStatusView;
 import com.zhongkao.admission.web.dto.TransferView;
 import org.springframework.stereotype.Service;
@@ -222,6 +223,22 @@ public class RunService {
                     view == null ? null : view.seq()));
         }
         return result;
+    }
+
+    /** 结果查询分页；筛选、分页和计数均在数据库完成。 */
+    public StudentPageView studentsPage(String runCode, Integer page, Integer size,
+                                        String keyword, String batch) {
+        SimulationRun run = loadRun(runCode);
+        int safePage = page == null || page < 1 ? 1 : page;
+        int safeSize = size == null ? 50 : Math.min(Math.max(size, 1), 200);
+        String normalizedBatch = batch == null || batch.isBlank() ? "all" : batch.trim();
+        if (!"all".equals(normalizedBatch) && !"unadmitted".equals(normalizedBatch)
+                && !normalizedBatch.matches("[1-4]")) {
+            throw Exceptions.invalid("batch 仅支持 all、1~4 或 unadmitted",
+                    Map.of("batch", normalizedBatch));
+        }
+        return runRepository.studentsPage(run.id(), run.dataVersion(), safePage, safeSize,
+                keyword == null ? "" : keyword, normalizedBatch);
     }
 
     public List<TransferView> transfers(String runCode) {

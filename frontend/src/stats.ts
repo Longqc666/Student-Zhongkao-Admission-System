@@ -81,26 +81,37 @@ export function summarize(
   l: number,
   totalStudents: number | null = null,
 ): RunSummary {
-  const byPlan = new Map<string, AdmissionView[]>()
+  // 一次遍历得出每个计划的录取数、最低分和末位考生（按录取顺序号最大者），
+  // 不按计划复制数组再排序；15 万规模下避免反复分配与 Math.min(...大数组)。
+  const byPlan = new Map<string, {
+    count: number
+    minScore: number | null
+    lastStudent: AdmissionView | null
+  }>()
   for (const admission of admissions) {
-    const list = byPlan.get(admission.planCode) ?? []
-    list.push(admission)
-    byPlan.set(admission.planCode, list)
+    let group = byPlan.get(admission.planCode)
+    if (!group) {
+      group = { count: 0, minScore: null, lastStudent: null }
+      byPlan.set(admission.planCode, group)
+    }
+    group.count += 1
+    if (group.minScore === null || admission.score < group.minScore) group.minScore = admission.score
+    if (group.lastStudent === null || admission.orderNo >= group.lastStudent.orderNo) {
+      group.lastStudent = admission
+    }
   }
 
   const plans: PlanStat[] = balances.map((balance) => {
-    const records = [...(byPlan.get(balance.planCode) ?? [])]
-      .sort((a, b) => a.orderNo - b.orderNo)
-    const scores = records.map((record) => record.score)
+    const group = byPlan.get(balance.planCode)
     return {
       planCode: balance.planCode,
       schoolCode: balance.schoolCode,
       schoolName: balance.schoolName,
       batch: balance.batch,
       quota: balance.initialQuota + balance.transferIn - balance.transferOut,
-      admittedCount: records.length,
-      minScore: scores.length ? Math.min(...scores) : null,
-      lastStudent: records.length ? records[records.length - 1] : null,
+      admittedCount: group?.count ?? 0,
+      minScore: group?.minScore ?? null,
+      lastStudent: group?.lastStudent ?? null,
     }
   })
 

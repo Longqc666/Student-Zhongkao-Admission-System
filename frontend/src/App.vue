@@ -42,7 +42,12 @@ onMounted(checkHealth)
     </header>
 
     <main class="page">
-      <RouterView />
+      <!-- 切页时保留各页已加载的数据与输入，避免大数据量下反复重新读取 -->
+      <RouterView v-slot="{ Component }">
+        <KeepAlive>
+          <component :is="Component" />
+        </KeepAlive>
+      </RouterView>
     </main>
 
     <details v-if="isDev" class="card dev">

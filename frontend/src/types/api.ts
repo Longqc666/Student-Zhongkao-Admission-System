@@ -128,6 +128,16 @@ export interface StudentStatusView {
   choiceSeq?: number | null
 }
 
+export interface StudentPageView {
+  content: StudentStatusView[]
+  page: number
+  size: number
+  filteredTotal: number
+  totalStudents: number
+  admittedCount: number
+  unadmittedCount: number
+}
+
 export interface AdmissionLogView {
   batch: number
   choiceSeq?: number | null

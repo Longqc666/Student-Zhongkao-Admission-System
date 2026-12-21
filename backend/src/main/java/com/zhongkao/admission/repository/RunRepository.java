@@ -17,6 +17,8 @@ import com.zhongkao.admission.engine.TransferRecord;
 import com.zhongkao.admission.web.dto.AdmissionLogView;
 import com.zhongkao.admission.web.dto.AdmissionView;
 import com.zhongkao.admission.web.dto.BalanceView;
+import com.zhongkao.admission.web.dto.StudentPageView;
+import com.zhongkao.admission.web.dto.StudentStatusView;
 import com.zhongkao.admission.web.dto.TransferView;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.support.GeneratedKeyHolder;
@@ -34,6 +36,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 
@@ -415,6 +418,75 @@ public class RunRepository {
                         nullableInt(rs, "choice_seq"), rs.getString("school_no"),
                         rs.getString("reason_code"), nullableInt(rs, "remain_at")),
                 runId, studentCode);
+    }
+
+    /**
+     * 结果查询分页：筛选与分页都在数据库完成，避免把 15 万考生整体读入内存。
+     * batch 支持 all、unadmitted、1~4；keyword 匹配考生编号/姓名/初中编号/录取学校名称/计划编号。
+     */
+    public StudentPageView studentsPage(long runId, String dataVersion, int page, int size,
+                                        String keyword, String batch) {
+        String normalizedKeyword = keyword == null ? "" : keyword.trim().toLowerCase(Locale.ROOT);
+        List<Object> params = new ArrayList<>();
+        StringBuilder from = new StringBuilder("FROM student s ");
+        from.append("JOIN school js ON js.id = s.junior_school_id ");
+        from.append("LEFT JOIN admission_result ar ON ar.run_id = ? AND ar.student_id = s.id ");
+        params.add(runId);
+        from.append("LEFT JOIN plan p ON p.id = ar.plan_id ");
+        from.append("LEFT JOIN school hs ON hs.id = ar.school_id ");
+        from.append("WHERE s.data_version = ?");
+        params.add(dataVersion);
+
+        StringBuilder where = new StringBuilder();
+        if ("unadmitted".equals(batch)) {
+            where.append(" AND ar.student_id IS NULL");
+        } else if (batch != null && !batch.isBlank() && !"all".equals(batch)) {
+            where.append(" AND ar.batch = ?");
+            params.add(Integer.parseInt(batch));
+        }
+        if (!normalizedKeyword.isEmpty()) {
+            String pattern = "%" + normalizedKeyword + "%";
+            where.append(" AND (LOWER(s.student_no) LIKE ? OR LOWER(s.name) LIKE ?")
+                    .append(" OR LOWER(js.school_no) LIKE ? OR LOWER(hs.name) LIKE ?")
+                    .append(" OR LOWER(p.plan_no) LIKE ?)");
+            for (int index = 0; index < 5; index += 1) {
+                params.add(pattern);
+            }
+        }
+
+        long totalStudents = jdbc.queryForObject(
+                "SELECT COUNT(*) FROM student WHERE data_version = ?", Long.class, dataVersion);
+        long admittedCount = jdbc.queryForObject(
+                "SELECT COUNT(*) FROM admission_result WHERE run_id = ?", Long.class, runId);
+        long filteredTotal = jdbc.queryForObject(
+                "SELECT COUNT(*) " + from + where, Long.class, params.toArray());
+
+        String select = "SELECT s.student_no, s.name, js.school_no AS junior_no, "
+                + "s.total_score, s.tie_seq, ar.batch AS admitted_batch, "
+                + "hs.school_no AS school_no, hs.name AS school_name, p.plan_no AS plan_no, "
+                + "ar.choice_seq AS choice_seq "
+                + from + where + " ORDER BY s.id LIMIT ? OFFSET ?";
+        List<Object> pageParams = new ArrayList<>(params);
+        pageParams.add(size);
+        pageParams.add((long) (page - 1) * size);
+        List<StudentStatusView> content = jdbc.query(select, (rs, rowNum) -> {
+            Integer admittedBatch = nullableInt(rs, "admitted_batch");
+            return new StudentStatusView(
+                    rs.getString("student_no"),
+                    rs.getString("name"),
+                    rs.getString("junior_no"),
+                    rs.getInt("total_score"),
+                    rs.getInt("tie_seq"),
+                    admittedBatch != null,
+                    admittedBatch,
+                    rs.getString("school_no"),
+                    rs.getString("school_name"),
+                    rs.getString("plan_no"),
+                    nullableInt(rs, "choice_seq"));
+        }, pageParams.toArray());
+
+        return new StudentPageView(content, page, size, filteredTotal, totalStudents,
+                admittedCount, Math.max(totalStudents - admittedCount, 0));
     }
 
     public List<TransferView> transfers(long runId) {
