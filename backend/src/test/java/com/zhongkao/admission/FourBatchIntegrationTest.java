@@ -23,6 +23,7 @@ import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -81,6 +82,28 @@ class FourBatchIntegrationTest {
         assertThat(reasonCodes(code, "C17")).containsExactly(
                 "NO_VOLUNTEER", "BELOW_LINE", "BELOW_LINE", "BELOW_LINE");
         assertThat(reasonCodes(code, "C01")).contains("ALREADY_ADMITTED");
+
+        var plans = runs.statistics(code);
+        assertThat(plans.totalStudents()).isEqualTo(17);
+        assertThat(plans.scores().stream().mapToLong(row -> row.count()).sum()).isEqualTo(15);
+        assertThat(plans.plans()).filteredOn(row -> row.batch() == 3 && row.schoolCode().equals("H-01"))
+                .singleElement().satisfies(row -> {
+                    assertThat(row.minScore()).isEqualTo(645);
+                    assertThat(row.lastStudent().studentCode()).isEqualTo("C11");
+                    assertThat(row.lastStudent().score()).isEqualTo(675);
+                    assertThat(row.lastStudent().seq()).isEqualTo(2);
+                });
+        assertThat(plans.plans()).filteredOn(row -> row.schoolCode().equals("H-04"))
+                .singleElement().satisfies(row -> {
+                    assertThat(row.minScore()).isNull();
+                    assertThat(row.lastStudent()).isNull();
+                });
+        mvc.perform(get("/api/v1/runs/{code}/statistics", code))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.totalStudents").value(17));
+        assertThat(runs.studentsPage(code, 2, 4, "", "all").content())
+                .extracting(StudentStatusView::studentCode).containsExactly("C05", "C06", "C07", "C08");
+        assertThat(runs.studentsPage(code, 1, 50, "", "unadmitted").filteredTotal()).isEqualTo(2);
+        assertThat(runs.studentsPage(code, 1, 50, "", "4").filteredTotal()).isEqualTo(3);
 
         List<StudentStatusView> students = runs.students(code);
         assertThat(students).hasSize(17);

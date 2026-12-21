@@ -17,6 +17,7 @@ import com.zhongkao.admission.engine.TransferRecord;
 import com.zhongkao.admission.web.dto.AdmissionLogView;
 import com.zhongkao.admission.web.dto.AdmissionView;
 import com.zhongkao.admission.web.dto.BalanceView;
+import com.zhongkao.admission.web.dto.RunStatisticsView;
 import com.zhongkao.admission.web.dto.StudentPageView;
 import com.zhongkao.admission.web.dto.StudentStatusView;
 import com.zhongkao.admission.web.dto.TransferView;
@@ -379,6 +380,43 @@ public class RunRepository {
                 runId);
     }
 
+    public RunStatisticsView statistics(long runId, String dataVersion) {
+        List<RunStatisticsView.PlanStatistic> plans = jdbc.query("""
+                SELECT p.plan_no, p.batch, hs.school_no, hs.name AS school_name,
+                    (b.initial + b.transferred_in - b.transferred_out) AS effective_quota,
+                    COALESCE(a.admitted_count, 0) AS admitted_count, a.min_score,
+                    s.student_no, last_row.score, last_row.choice_seq, last_row.tie_seq
+                FROM plan_balance b
+                JOIN plan p ON p.id = b.plan_id
+                JOIN school hs ON hs.id = p.school_id
+                LEFT JOIN school js ON js.id = p.junior_school_id
+                LEFT JOIN (
+                    SELECT plan_id, COUNT(*) AS admitted_count, MIN(score) AS min_score, MAX(order_no) AS last_order
+                    FROM admission_result WHERE run_id = ? GROUP BY plan_id
+                ) a ON a.plan_id = p.id
+                LEFT JOIN admission_result last_row ON last_row.run_id = b.run_id
+                    AND last_row.plan_id = p.id AND last_row.order_no = a.last_order
+                LEFT JOIN student s ON s.id = last_row.student_id
+                WHERE b.run_id = ?
+                ORDER BY p.batch, hs.school_no, js.school_no, p.id
+                """, (rs, rowNum) -> {
+            String studentCode = rs.getString("student_no");
+            RunStatisticsView.LastStudent last = studentCode == null ? null
+                    : new RunStatisticsView.LastStudent(studentCode, rs.getInt("score"),
+                            rs.getInt("choice_seq"), rs.getInt("tie_seq"));
+            return new RunStatisticsView.PlanStatistic(
+                    planCode(rs), rs.getString("school_no"), rs.getString("school_name"), rs.getInt("batch"),
+                    rs.getInt("effective_quota"), rs.getInt("admitted_count"), nullableInt(rs, "min_score"), last);
+        }, runId, runId);
+        List<RunStatisticsView.ScoreCount> scores = jdbc.query("""
+                SELECT score, COUNT(*) AS score_count FROM admission_result WHERE run_id = ? GROUP BY score
+                """, (rs, rowNum) -> new RunStatisticsView.ScoreCount(rs.getInt("score"), rs.getLong("score_count")),
+                runId);
+        long totalStudents = jdbc.queryForObject(
+                "SELECT COUNT(*) FROM student WHERE data_version = ?", Long.class, dataVersion);
+        return new RunStatisticsView(totalStudents, plans, scores);
+    }
+
     public List<AdmissionLogView> admissionLogs(long runId, String studentCode) {
         return jdbc.query("""
                 SELECT l.batch, l.choice_seq, s.school_no, l.reason_code, l.remain_at
@@ -432,17 +470,47 @@ public class RunRepository {
                 "SELECT COUNT(*) FROM student WHERE data_version = ?", Long.class, dataVersion);
         long admittedCount = jdbc.queryForObject(
                 "SELECT COUNT(*) FROM admission_result WHERE run_id = ?", Long.class, runId);
-        long filteredTotal = jdbc.queryForObject(
-                "SELECT COUNT(*) " + from + where, Long.class, params.toArray());
+        long filteredTotal;
+        if (!normalizedKeyword.isEmpty()) {
+            filteredTotal = jdbc.queryForObject(
+                    "SELECT COUNT(*) " + from + where, Long.class, params.toArray());
+        } else if ("unadmitted".equals(batch)) {
+            filteredTotal = totalStudents - admittedCount;
+        } else if ("all".equals(batch)) {
+            filteredTotal = totalStudents;
+        } else {
+            filteredTotal = jdbc.queryForObject(
+                    "SELECT COUNT(*) FROM admission_result WHERE run_id = ? AND batch = ?",
+                    Long.class, runId, Integer.parseInt(batch));
+        }
 
-        String select = "SELECT s.student_no, s.name, js.school_no AS junior_no, "
+        String columns = "SELECT s.student_no, s.name, js.school_no AS junior_no, "
                 + "s.total_score, s.tie_seq, ar.batch AS admitted_batch, "
                 + "hs.school_no AS school_no, hs.name AS school_name, p.plan_no AS plan_no, "
-                + "ar.choice_seq AS choice_seq "
-                + from + where + " ORDER BY s.id LIMIT ? OFFSET ?";
-        List<Object> pageParams = new ArrayList<>(params);
-        pageParams.add(size);
-        pageParams.add((long) (page - 1) * size);
+                + "ar.choice_seq AS choice_seq ";
+        long offset = (long) (page - 1) * size;
+        String select;
+        List<Object> pageParams;
+        if (normalizedKeyword.isEmpty() && "all".equals(batch)) {
+            // 先取本页考生，再关联学校、计划和录取结果。
+            select = columns + """
+                    FROM (
+                        SELECT id, student_no, name, junior_school_id, total_score, tie_seq
+                        FROM student WHERE data_version = ? ORDER BY id LIMIT ? OFFSET ?
+                    ) s
+                    JOIN school js ON js.id = s.junior_school_id
+                    LEFT JOIN admission_result ar ON ar.run_id = ? AND ar.student_id = s.id
+                    LEFT JOIN plan p ON p.id = ar.plan_id
+                    LEFT JOIN school hs ON hs.id = ar.school_id
+                    ORDER BY s.id
+                    """;
+            pageParams = List.of(dataVersion, size, offset, runId);
+        } else {
+            select = columns + from + where + " ORDER BY s.id LIMIT ? OFFSET ?";
+            pageParams = new ArrayList<>(params);
+            pageParams.add(size);
+            pageParams.add(offset);
+        }
         List<StudentStatusView> content = jdbc.query(select, (rs, rowNum) -> {
             Integer admittedBatch = nullableInt(rs, "admitted_batch");
             return new StudentStatusView(
