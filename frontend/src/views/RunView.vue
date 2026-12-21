@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // 4.3 投档执行：选数据版本 → 创建运行 → 按批或完整执行 → 查看余额、结转与对账。
 // 运行范围由 totalBatches 决定（2=前两批，4=四批完整）；批次必须按顺序执行。
-import { computed, onMounted, ref, shallowRef } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { runs } from '../api/runs'
 import { useDatasets } from '../stores/datasets'
 import type { BalanceView, ReconcileResponse, RunView, TransferView } from '../types/api'
@@ -26,6 +26,16 @@ const loadCode = ref(localStorage.getItem('zk.runCode') ?? '')
 const busy = ref('')
 const error = ref('')
 
+const balanceFilter = ref('')
+const balancePage = ref(1)
+const elapsedSeconds = ref(0)
+const balancePageSize = 50
+let executionTimer: ReturnType<typeof setInterval> | undefined
+const statusLabels: Record<string, string> = {
+  CREATED: '待执行', RUNNING: '部分完成', COMPUTING: '投档中', SAVING: '正在保存',
+  COMPLETED: '已完成', FAILED: '执行失败', RECONCILE_FAILED: '对账未通过',
+}
+
 const canCreate = computed(() => dataVersion.value !== '' && !busy.value && delta.value > 0)
 const runCode = computed(() => run.value?.runCode ?? '')
 
@@ -34,12 +44,33 @@ const totalQuota = computed(() => balances.value.reduce(
 ))
 const admittedTotal = computed(() => balances.value.reduce((sum, item) => sum + item.admitted, 0))
 
+const nextBatch = computed(() => (run.value?.currentBatch ?? 0) + 1)
+const canExecute = computed(() => !!run.value && !busy.value
+  && ['CREATED', 'RUNNING'].includes(run.value.status) && nextBatch.value <= run.value.totalBatches)
+const elapsedTime = computed(() => {
+  const minutes = Math.floor(elapsedSeconds.value / 60)
+  const seconds = elapsedSeconds.value % 60
+  return minutes ? `${minutes} 分 ${seconds} 秒` : `${seconds} 秒`
+})
+const filteredBalances = computed(() => {
+  const key = balanceFilter.value.trim().toLowerCase()
+  return balances.value.filter((item) => [item.planCode, item.schoolCode, item.schoolName, item.juniorName ?? '']
+    .some((value) => value.toLowerCase().includes(key)))
+})
+const balancePageCount = computed(() => Math.max(1, Math.ceil(filteredBalances.value.length / balancePageSize)))
+const pageBalances = computed(() => filteredBalances.value.slice(
+  (balancePage.value - 1) * balancePageSize, balancePage.value * balancePageSize,
+))
+watch(balanceFilter, () => { balancePage.value = 1 })
+onBeforeUnmount(() => clearInterval(executionTimer))
+
 onMounted(async () => {
   await refreshDatasets()
   if (!dataVersion.value && datasets.value.length) dataVersion.value = datasets.value[0].dataVersion
 })
 
 async function guard(task: string, action: () => Promise<void>) {
+  if (busy.value) return
   busy.value = task
   error.value = ''
   try {
@@ -63,27 +94,28 @@ async function createRun() {
       totalBatches: totalBatches.value,
       forceNew: true,
     })
+    loadCode.value = run.value.runCode
     localStorage.setItem('zk.runCode', run.value.runCode)
     await reload(run.value.runCode)
   })
 }
 
 async function reload(code: string) {
-  const [detail, balanceRows, transferRows, reconcileResult] = await Promise.all([
+  const [detail, balanceRows, transferRows] = await Promise.all([
     runs.get(code),
     runs.balances(code),
     runs.transfers(code),
-    runs.reconcile(code),
   ])
   run.value = detail
   balances.value = balanceRows
   transfers.value = transferRows
-  reconcile.value = reconcileResult
+  reconcile.value = null
+  balancePage.value = 1
 }
 
 async function loadExisting() {
   const code = loadCode.value.trim()
-  if (!code) return
+  if (!code || busy.value) return
   busy.value = 'load'
   error.value = ''
   try {
@@ -102,10 +134,25 @@ async function loadExisting() {
 }
 
 async function execute(batch: string) {
-  if (!runCode.value) return
+  if (!canExecute.value) return
   await guard(`execute-${batch}`, async () => {
-    run.value = await runs.execute(runCode.value, batch)
-    await reload(runCode.value)
+    const startedAt = Date.now()
+    elapsedSeconds.value = 0
+    executionTimer = setInterval(() => {
+      elapsedSeconds.value = Math.floor((Date.now() - startedAt) / 1000)
+    }, 1000)
+    try {
+      run.value = await runs.execute(runCode.value, batch)
+      await reload(runCode.value)
+    } finally {
+      clearInterval(executionTimer)
+    }
+  })
+}
+
+async function checkReconcile() {
+  await guard('reconcile', async () => {
+    reconcile.value = await runs.reconcile(runCode.value)
   })
 }
 </script>
@@ -114,8 +161,7 @@ async function execute(batch: string) {
   <section class="card">
     <h2>投档执行</h2>
     <p class="muted">
-      运行范围可选两批或四批。四批模式依次执行第一至第四批，第二至第四批复用同一套梯度与志愿轮次内核；
-      每批必须在前一批完成后执行，跨批余额隔离，结转只发生在第一、二批结束后。
+      选择数据版本创建运行。可按顺序执行各批，也可一次执行全部剩余批次。
     </p>
 
     <div class="form">
@@ -165,8 +211,8 @@ async function execute(batch: string) {
           <strong>{{ run.runCode }}</strong>
           <span class="muted"> · 版本 {{ run.dataVersion }}</span>
         </div>
-        <span class="badge" :class="{ ok: run.status === 'COMPLETED' }">{{ run.status }}</span>
-        <span class="muted">当前批次 {{ run.currentBatch }} / {{ run.totalBatches }}</span>
+        <span class="badge" :class="{ ok: run.status === 'COMPLETED' }">{{ statusLabels[run.status] ?? run.status }}</span>
+        <span class="muted">已完成 {{ run.currentBatch }} / {{ run.totalBatches }} 批</span>
       </div>
       <p v-if="run.failureReason" class="error">失败原因：{{ run.failureReason }}</p>
 
@@ -175,19 +221,37 @@ async function execute(batch: string) {
           v-for="batch in run.totalBatches"
           :key="batch"
           type="button"
-          :disabled="!!busy"
+          :disabled="!canExecute || batch !== nextBatch"
           @click="execute(String(batch))"
         >
-          {{ busy === `execute-${batch}` ? '执行中…' : `执行第 ${batch} 批` }}
+          {{ batch < nextBatch ? `第 ${batch} 批已完成` : `执行第 ${batch} 批` }}
         </button>
-        <button type="button" :disabled="!!busy" @click="execute('all')">
-          {{ busy === 'execute-all' ? '执行中…' : '完整执行' }}
+        <button type="button" :disabled="!canExecute" @click="execute('all')">
+          {{ busy === 'execute-all' ? '执行中…' : '执行剩余批次' }}
         </button>
       </div>
 
+      <div v-if="busy.startsWith('execute-')" class="execution-note">
+        <strong role="status">服务器正在处理投档，请等待结果。</strong>
+        <span>已等待 {{ elapsedTime }}</span>
+      </div>
+      <div v-else-if="run.status === 'COMPLETED'" class="actions">
+        <RouterLink :to="{ name: 'query', query: { run: run.runCode } }" class="button-secondary">查看录取结果</RouterLink>
+        <RouterLink :to="{ name: 'stats', query: { run: run.runCode } }" class="button-secondary">查看统计</RouterLink>
+      </div>
+
       <h3>计划余额</h3>
-      <p class="muted">有效名额合计 {{ totalQuota }}，已录取 {{ admittedTotal }}，剩余 {{ totalQuota - admittedTotal }}。</p>
-      <div class="table-container">
+      <dl class="metrics">
+        <div><dt>有效名额</dt><dd>{{ totalQuota.toLocaleString('zh-CN') }}</dd></div>
+        <div><dt>已录取</dt><dd>{{ admittedTotal.toLocaleString('zh-CN') }}</dd></div>
+        <div><dt>剩余名额</dt><dd>{{ (totalQuota - admittedTotal).toLocaleString('zh-CN') }}</dd></div>
+      </dl>
+      <div class="form filter-bar">
+        <label for="balance-filter">筛选计划</label>
+        <input id="balance-filter" v-model="balanceFilter" type="search" placeholder="学校名称、编号或计划编号">
+      </div>
+      <p v-if="!pageBalances.length" class="empty-state">没有符合条件的计划。</p>
+      <div v-else class="table-container" tabindex="0" role="region" aria-label="计划余额">
         <table>
           <caption class="visually-hidden">各计划余额</caption>
           <thead>
@@ -204,7 +268,7 @@ async function execute(batch: string) {
             </tr>
           </thead>
           <tbody>
-            <tr v-for="item in balances" :key="item.planId">
+            <tr v-for="item in pageBalances" :key="item.planId">
               <td><code>{{ item.planCode }}</code></td>
               <td>{{ item.schoolName }}</td>
               <td>{{ item.juniorName ?? '—' }}</td>
@@ -219,6 +283,12 @@ async function execute(batch: string) {
         </table>
       </div>
 
+      <nav v-if="pageBalances.length" class="table-pager" aria-label="计划余额分页">
+        <button type="button" class="button-secondary" :disabled="balancePage === 1" @click="balancePage--">上一页</button>
+        <span>第 {{ balancePage }} / {{ balancePageCount }} 页 · {{ filteredBalances.length.toLocaleString('zh-CN') }} 条计划</span>
+        <button type="button" class="button-secondary" :disabled="balancePage === balancePageCount" @click="balancePage++">下一页</button>
+      </nav>
+
       <h3>结转流水</h3>
       <p v-if="!transfers.length" class="muted">没有结转流水（前两批无余额可结转）。</p>
       <ul v-else class="transfers">
@@ -229,17 +299,18 @@ async function execute(batch: string) {
       </ul>
 
       <h3>对账</h3>
-      <p v-if="reconcile" :class="reconcile.clean ? 'ok-text' : 'error'">
+      <p v-if="reconcile" :class="reconcile.clean ? 'ok-text' : 'error'" role="status">
         {{ reconcile.clean ? '对账通过，0 差异。' : `对账发现 ${reconcile.issueCount} 处差异。` }}
       </p>
+      <p v-else-if="run.status === 'COMPLETED'" class="ok-text">运行完成时已通过对账。</p>
+      <button type="button" class="button-secondary" :disabled="!!busy" @click="checkReconcile">
+        {{ busy === 'reconcile' ? '正在对账…' : '核对当前数据' }}
+      </button>
     </template>
   </section>
 </template>
 
 <style scoped>
-.card { background: #fff; border: 1px solid #e5e7eb; border-radius: 10px; padding: 18px 20px; }
-h2 { margin: 0 0 10px; font-size: 18px; }
-h3 { margin: 20px 0 8px; font-size: 16px; }
 .form, .actions, .status-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 12px; }
 .form input, .form select { padding: 6px 10px; border: 1px solid #cbd5e1; border-radius: 6px; font: inherit; }
 .form input.narrow { width: 90px; }
@@ -247,13 +318,10 @@ h3 { margin: 20px 0 8px; font-size: 16px; }
 .status-row { justify-content: flex-start; gap: 16px; }
 .badge { padding: 2px 10px; border-radius: 999px; background: #fef3c7; color: #92400e; font-size: 13px; }
 .badge.ok { background: #dcfce7; color: #166534; }
-.table-container { overflow: auto; }
-table { width: 100%; border-collapse: collapse; font-size: 14px; }
-th, td { padding: 8px; border-bottom: 1px solid #e2e8f0; text-align: left; white-space: nowrap; }
 td.zero { color: #475569; }
 .transfers { margin: 0; padding-left: 20px; line-height: 1.9; color: #334155; }
 .error { color: #991b1b; }
 .ok-text { color: #166534; }
 .muted { color: #475569; }
-.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.execution-note { display: flex; gap: 8px 18px; flex-wrap: wrap; padding: 12px 16px; border-radius: 8px; background: #eaf2ff; color: #1e3a8a; }
 </style>
