@@ -27,7 +27,10 @@ onMounted(checkHealth)
   <div class="layout">
     <header class="topbar">
       <div class="brand">
-        <h1>简化广州中考公办高中录取模拟系统</h1>
+        <div>
+          <p class="product-scope">广州公办高中</p>
+          <h1>中考录取模拟系统</h1>
+        </div>
         <p class="status" :class="{ ok: health?.status === 'UP' }" role="status">
           {{ healthMessage }}<template v-if="health?.version"> · {{ health.version }}</template>
         </p>
@@ -69,67 +72,79 @@ onMounted(checkHealth)
 
 <style scoped>
 .layout {
-  max-width: 1040px;
+  max-width: 1480px;
   margin: 0 auto;
-  padding: 28px 24px 64px;
+  padding: 24px clamp(14px, 3vw, 42px) 56px;
   display: grid;
-  gap: 16px;
+  gap: 20px;
 }
-
 .topbar {
+  overflow: hidden;
+  border: 1px solid #284569;
+  border-radius: 16px;
+  background: linear-gradient(116deg, #142945, #1d4072);
+  color: #fff;
+}
+.brand {
   display: flex;
+  align-items: center;
   justify-content: space-between;
-  align-items: flex-end;
-  gap: 16px;
   flex-wrap: wrap;
-  padding-bottom: 8px;
-  border-bottom: 1px solid #e5e7eb;
+  gap: 12px 24px;
+  padding: 20px clamp(16px, 3vw, 28px);
 }
-
 .brand h1 {
+  margin: 3px 0 0;
+  font-size: clamp(21px, 3vw, 30px);
+  line-height: 1.25;
+}
+.product-scope {
   margin: 0;
-  font-size: clamp(20px, 2.6vw, 28px);
-  line-height: 1.3;
+  color: #bfdbfe;
+  font-size: 13px;
 }
-
 .status {
-  margin: 6px 0 0;
-  color: #475569;
-  font-size: 14px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: #0e2444;
+  color: #fbd2bc;
+  font-size: 13px;
 }
-
-.status.ok {
-  color: #15803d;
+.status::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  flex: 0 0 7px;
+  border-radius: 50%;
+  background: currentColor;
 }
-
+.status.ok { color: #a7f3d0; }
 .nav {
   display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
+  gap: 5px;
+  padding: 5px clamp(8px, 2vw, 18px);
+  border-top: 1px solid #426086;
+  overflow-x: auto;
 }
-
 .nav a {
-  padding: 6px 12px;
-  border-radius: 6px;
-  color: #1e3a8a;
+  padding: 9px 14px;
+  border-radius: 8px;
+  color: #e0edff;
   text-decoration: none;
+  white-space: nowrap;
   font-size: 14px;
 }
-
-.nav a:hover {
-  background: #eef2ff;
-}
-
+.nav a:hover { background: #355a89; }
 .nav a.router-link-active {
-  background: #e0eaff;
-  font-weight: 600;
+  background: #eaf2ff;
+  color: #12386a;
+  font-weight: 650;
 }
-
-.page {
-  display: grid;
-  gap: 16px;
-}
-
+.page { display: grid; gap: 16px; min-width: 0; }
 .dev ul {
   margin: 10px 0 0;
   padding-left: 20px;
@@ -137,19 +152,9 @@ onMounted(checkHealth)
   font-size: 14px;
   line-height: 1.8;
 }
-
-.dev summary {
-  cursor: pointer;
-  font-weight: 600;
-}
-
+.dev summary { cursor: pointer; font-weight: 600; }
 @media (max-width: 640px) {
-  .layout {
-    padding: 18px 14px 48px;
-  }
-
-  .topbar {
-    align-items: flex-start;
-  }
+  .layout { padding-top: 14px; }
+  .brand { align-items: flex-start; }
 }
 </style>
