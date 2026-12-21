@@ -107,6 +107,14 @@ public final class RunState implements AdmissionWriter {
         return List.copyOf(skipLogs);
     }
 
+    public List<AdmissionRecord> admissions(int batch) {
+        return admissions.stream().filter(row -> row.batch() == batch).toList();
+    }
+
+    public void clearPersistedSkipLogs() {
+        skipLogs.clear();
+    }
+
     public List<TransferRecord> transferRecords() {
         return List.copyOf(transferRecords);
     }

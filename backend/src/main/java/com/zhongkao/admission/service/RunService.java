@@ -148,7 +148,8 @@ public class RunService {
             if (batch <= Batch.SECOND.code()) {
                 transferService.transfer(dataset, state, run.id(), batch);
             }
-            runRepository.replaceState(run.id(), run.dataVersion(), state);
+            runRepository.persistBatch(run.id(), batch, dataset, state);
+            state.clearPersistedSkipLogs();
             runRepository.updateProgress(run.id(), batch, "COMPLETED", true);
             current = new RunRepository.BatchProgress(batch, "COMPLETED", true);
             for (int i = 0; i < progress.size(); i++) {
