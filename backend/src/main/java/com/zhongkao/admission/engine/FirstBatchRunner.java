@@ -9,8 +9,10 @@ import com.zhongkao.admission.domain.Volunteer;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 public final class FirstBatchRunner implements BatchRunner {
@@ -29,14 +31,18 @@ public final class FirstBatchRunner implements BatchRunner {
         int admitted = 0;
         int skipped = 0;
 
+        Map<Long, List<Candidate>> candidatesBySchool = new HashMap<>();
+        for (Candidate candidate : candidates) {
+            Volunteer volunteer = candidate.volunteer(Batch.FIRST.code(), 1);
+            if (volunteer != null) {
+                candidatesBySchool.computeIfAbsent(volunteer.schoolId(), ignored -> new ArrayList<>())
+                        .add(candidate);
+            }
+        }
         for (Plan plan : plans) {
             int threshold = plan.threshold(params.l());
             List<Candidate> bucket = new ArrayList<>();
-            for (Candidate candidate : candidates) {
-                Volunteer volunteer = candidate.volunteer(Batch.FIRST.code(), 1);
-                if (volunteer == null || volunteer.schoolId() != plan.schoolId()) {
-                    continue;
-                }
+            for (Candidate candidate : candidatesBySchool.getOrDefault(plan.schoolId(), List.of())) {
                 if (!candidate.qualified(plan.schoolId())) {
                     state.skip(candidate, Batch.FIRST.code(), 1, plan.id(), plan.schoolId(),
                             ReasonCode.NO_QUALIFICATION, state.balance(plan.id()).remain());

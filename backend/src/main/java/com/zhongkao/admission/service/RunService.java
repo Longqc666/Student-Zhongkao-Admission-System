@@ -30,10 +30,12 @@ import com.zhongkao.admission.web.dto.CreateRunRequest;
 import com.zhongkao.admission.web.dto.ExecuteRequest;
 import com.zhongkao.admission.web.dto.ReconcileResponse;
 import com.zhongkao.admission.web.dto.RunView;
+import com.zhongkao.admission.web.dto.RunStatisticsView;
 import com.zhongkao.admission.web.dto.StudentPageView;
 import com.zhongkao.admission.web.dto.StudentStatusView;
 import com.zhongkao.admission.web.dto.TransferView;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.io.IOException;
@@ -148,7 +150,8 @@ public class RunService {
             if (batch <= Batch.SECOND.code()) {
                 transferService.transfer(dataset, state, run.id(), batch);
             }
-            runRepository.replaceState(run.id(), run.dataVersion(), state);
+            runRepository.persistBatch(run.id(), batch, dataset, state);
+            state.clearPersistedSkipLogs();
             runRepository.updateProgress(run.id(), batch, "COMPLETED", true);
             current = new RunRepository.BatchProgress(batch, "COMPLETED", true);
             for (int i = 0; i < progress.size(); i++) {
@@ -183,6 +186,12 @@ public class RunService {
     public List<AdmissionView> admissions(String runCode, Integer batch) {
         SimulationRun run = loadRun(runCode);
         return runRepository.admissions(run.id(), batch);
+    }
+
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public RunStatisticsView statistics(String runCode) {
+        SimulationRun run = loadRun(runCode);
+        return runRepository.statistics(run.id(), run.dataVersion());
     }
 
     public List<BalanceView> balances(String runCode) {
@@ -226,6 +235,7 @@ public class RunService {
     }
 
     /** 结果查询分页；筛选、分页和计数均在数据库完成。 */
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public StudentPageView studentsPage(String runCode, Integer page, Integer size,
                                         String keyword, String batch) {
         SimulationRun run = loadRun(runCode);

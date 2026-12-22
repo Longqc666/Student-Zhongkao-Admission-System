@@ -1,8 +1,8 @@
 package com.zhongkao.admission.repository;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.zhongkao.admission.domain.Batch;
 import com.zhongkao.admission.domain.Dataset;
-import com.zhongkao.admission.domain.Plan;
 import com.zhongkao.admission.domain.ReasonCode;
 import com.zhongkao.admission.domain.RunParams;
 import com.zhongkao.admission.domain.RunStatus;
@@ -17,6 +17,7 @@ import com.zhongkao.admission.engine.TransferRecord;
 import com.zhongkao.admission.web.dto.AdmissionLogView;
 import com.zhongkao.admission.web.dto.AdmissionView;
 import com.zhongkao.admission.web.dto.BalanceView;
+import com.zhongkao.admission.web.dto.RunStatisticsView;
 import com.zhongkao.admission.web.dto.StudentPageView;
 import com.zhongkao.admission.web.dto.StudentStatusView;
 import com.zhongkao.admission.web.dto.TransferView;
@@ -30,15 +31,16 @@ import java.io.UncheckedIOException;
 import java.io.Writer;
 import java.sql.PreparedStatement;
 import java.sql.Statement;
-import java.sql.Types;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
-import java.util.Comparator;
+import java.util.HashSet;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.function.Function;
 
 /**
  * 运行态（admission_run / run_batch / run_student_status / admission_result /
@@ -130,20 +132,14 @@ public class RunRepository {
     }
 
     public void initRunState(long runId, Dataset dataset) {
-        List<Object[]> studentRows = new ArrayList<>();
-        for (Student student : dataset.students()) {
-            studentRows.add(new Object[]{runId, student.id(), 0});
-        }
-        batchInsert("INSERT INTO run_student_status(run_id, student_id, admitted) VALUES (?, ?, ?)",
-                studentRows);
-        List<Object[]> balanceRows = new ArrayList<>();
-        for (Plan plan : dataset.plans()) {
-            balanceRows.add(new Object[]{runId, plan.id(), plan.initialQuota(), 0, 0, 0,
-                    plan.initialQuota()});
-        }
-        batchInsert("INSERT INTO plan_balance(run_id, plan_id, initial, transferred_in, "
-                        + "transferred_out, admitted, remaining) VALUES (?, ?, ?, ?, ?, ?, ?)",
-                balanceRows);
+        jdbc.update("""
+                INSERT INTO run_student_status(run_id, student_id, admitted)
+                SELECT ?, id, 0 FROM student WHERE data_version = ?
+                """, runId, dataset.dataVersion());
+        jdbc.update("""
+                INSERT INTO plan_balance(run_id, plan_id, initial, transferred_in, transferred_out, admitted, remaining)
+                SELECT ?, id, capacity, 0, 0, 0, capacity FROM plan WHERE data_version = ?
+                """, runId, dataset.dataVersion());
         for (int batch = 1; batch <= MAX_BATCHES; batch++) {
             jdbc.update("INSERT INTO run_batch(run_id, batch, status) VALUES (?, ?, 'PENDING')",
                     runId, batch);
@@ -180,19 +176,19 @@ public class RunRepository {
     }
 
     public RunState loadState(long runId, Dataset dataset) {
-        Map<Long, Long> admittedPlan = new java.util.HashMap<>();
-        jdbc.query("SELECT student_id, plan_id FROM admission_result WHERE run_id = ?",
-                rs -> {
-                    admittedPlan.put(rs.getLong("student_id"), rs.getLong("plan_id"));
-                }, runId);
         List<StudentAdmissionState> studentStates = jdbc.query(
-                "SELECT * FROM run_student_status WHERE run_id = ?",
+                """
+                SELECT ss.student_id, ss.admitted, ss.admitted_batch, ss.admitted_school_id, ar.plan_id
+                FROM run_student_status ss
+                LEFT JOIN admission_result ar ON ar.run_id = ss.run_id AND ar.student_id = ss.student_id
+                WHERE ss.run_id = ?
+                """,
                 (rs, rowNum) -> {
                     long studentId = rs.getLong("student_id");
                     boolean admitted = rs.getInt("admitted") == 1;
                     Integer batch = nullableInt(rs, "admitted_batch");
                     Long schoolId = nullableLong(rs, "admitted_school_id");
-                    Long planId = admitted ? admittedPlan.get(studentId) : null;
+                    Long planId = admitted ? nullableLong(rs, "plan_id") : null;
                     return new StudentAdmissionState(studentId, admitted, batch, schoolId, planId);
                 },
                 runId);
@@ -210,15 +206,6 @@ public class RunRepository {
                         rs.getInt("choice_seq"), rs.getLong("order_no"), rs.getInt("score"),
                         rs.getInt("tie_seq")),
                 runId);
-        List<SkipLog> skipLogs = jdbc.query(
-                "SELECT * FROM admission_log WHERE run_id = ? ORDER BY id",
-                (rs, rowNum) -> new SkipLog(
-                        rs.getLong("student_id"), rs.getInt("batch"),
-                        nullableInt(rs, "choice_seq"), nullableLong(rs, "plan_id"),
-                        nullableLong(rs, "school_id"),
-                        ReasonCode.valueOf(rs.getString("reason_code")),
-                        nullableInt(rs, "remain_at")),
-                runId);
         List<TransferRecord> transfers = jdbc.query(
                 "SELECT * FROM transfer_log WHERE run_id = ? ORDER BY id",
                 (rs, rowNum) -> new TransferRecord(
@@ -228,82 +215,70 @@ public class RunRepository {
                 runId);
         List<Long> studentIds = dataset.students().stream().map(Student::id).toList();
         return RunState.restore(studentIds, dataset.plans(), studentStates, balances,
-                admissions, skipLogs, transfers);
+                admissions, List.of(), transfers);
     }
 
-    public void replaceState(long runId, String dataVersion, RunState state) {
-        jdbc.update("DELETE FROM admission_log WHERE run_id = ?", runId);
-        jdbc.update("DELETE FROM transfer_log WHERE run_id = ?", runId);
-        jdbc.update("DELETE FROM admission_result WHERE run_id = ?", runId);
-        jdbc.update("DELETE FROM run_student_status WHERE run_id = ?", runId);
-        jdbc.update("DELETE FROM plan_balance WHERE run_id = ?", runId);
+    /** 像批次进度一样在同一事务内提交。录取、日志和结转只追加本批产生的记录。 */
+    public void persistBatch(long runId, int batch, Dataset dataset, RunState state) {
+        List<AdmissionRecord> admissions = state.admissions(batch);
+        List<SkipLog> logs = state.skipLogs();
+        List<TransferRecord> transfers = state.transferRecords().stream()
+                .filter(row -> row.sourceBatch() == batch).toList();
 
-        List<Object[]> studentRows = new ArrayList<>();
-        for (StudentAdmissionState studentState : state.studentStates()) {
-            studentRows.add(new Object[]{
-                    runId, studentState.studentId(), studentState.admitted() ? 1 : 0,
-                    studentState.batch(), studentState.schoolId()
-            });
+        Set<Long> changedPlans = new HashSet<>();
+        admissions.forEach(row -> changedPlans.add(row.planId()));
+        for (TransferRecord row : transfers) {
+            changedPlans.add(row.sourcePlanId());
+            changedPlans.add(row.targetPlanId());
         }
-        batchInsert("INSERT INTO run_student_status(run_id, student_id, admitted, "
-                        + "admitted_batch, admitted_school_id) VALUES (?, ?, ?, ?, ?)",
-                studentRows);
 
-        List<Object[]> balanceRows = new ArrayList<>();
-        for (PlanBalance balance : state.balances()) {
-            balanceRows.add(new Object[]{
-                    runId, balance.planId(), balance.initialQuota(), balance.transferIn(),
-                    balance.transferOut(), balance.admitted(), balance.remain()
-            });
-        }
-        batchInsert("INSERT INTO plan_balance(run_id, plan_id, initial, transferred_in, "
-                        + "transferred_out, admitted, remaining) VALUES (?, ?, ?, ?, ?, ?, ?)",
-                balanceRows);
+        List<PlanBalance> balances = changedPlans.stream().sorted().map(state::balance).toList();
+        writeChunks("""
+                UPDATE plan_balance SET transferred_in = ?, transferred_out = ?, admitted = ?, remaining = ?
+                WHERE run_id = ? AND plan_id = ?
+                """, balances, row -> new Object[]{
+                row.transferIn(), row.transferOut(), row.admitted(), row.remain(), runId, row.planId()
+        });
 
-        List<AdmissionRecord> admissions = new ArrayList<>(state.admissions());
-        admissions.sort(Comparator.comparingLong(AdmissionRecord::orderNo));
-        Map<Long, Long> planSchools = planSchools(dataVersion);
-        Map<ChoiceKey, Long> choices = choiceIds(dataVersion);
-        List<Object[]> admissionRows = new ArrayList<>();
-        for (AdmissionRecord admission : admissions) {
-            Long choiceId = choices.get(new ChoiceKey(admission.studentId(), admission.batch(), admission.seq()));
-            Long schoolId = planSchools.get(admission.planId());
-            admissionRows.add(new Object[]{
-                    runId, admission.studentId(), admission.batch(), admission.planId(), schoolId,
-                    choiceId, admission.seq(), admission.orderNo(), admission.score(), admission.tieNo()
-            });
+        Map<ChoiceKey, Long> choices = admissions.isEmpty() && logs.stream().noneMatch(row -> row.seq() != null)
+                ? Map.of() : choiceIds(dataset.dataVersion(), batch);
+        writeChunks("""
+                INSERT INTO admission_result(run_id, student_id, batch, plan_id, school_id,
+                    choice_id, choice_seq, order_no, score, tie_seq) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """, admissions, row -> new Object[]{
+                runId, row.studentId(), batch, row.planId(), dataset.plan(row.planId()).schoolId(),
+                choices.get(new ChoiceKey(row.studentId(), row.seq())), row.seq(),
+                row.orderNo(), row.score(), row.tieNo()
+        });
+        if (!admissions.isEmpty()) {
+            jdbc.update("""
+                    UPDATE run_student_status ss SET admitted = 1, admitted_batch = ?,
+                        admitted_school_id = (SELECT r.school_id FROM admission_result r
+                            WHERE r.run_id = ss.run_id AND r.student_id = ss.student_id)
+                    WHERE ss.run_id = ? AND ss.student_id IN (
+                        SELECT r.student_id FROM admission_result r WHERE r.run_id = ? AND r.batch = ?
+                    )
+                    """, batch, runId, runId, batch);
         }
-        batchInsert("INSERT INTO admission_result(run_id, student_id, batch, plan_id, school_id, "
-                        + "choice_id, choice_seq, order_no, score, tie_seq) "
-                        + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                admissionRows);
-
-        List<Object[]> logRows = new ArrayList<>();
-        for (SkipLog log : state.skipLogs()) {
-            Long choiceId = log.seq() == null || log.schoolId() == null
-                    ? null : choices.get(new ChoiceKey(log.studentId(), log.batch(), log.seq()));
-            String outcome = log.reasonCode() == ReasonCode.ALREADY_ADMITTED
-                    || log.reasonCode() == ReasonCode.NO_VOLUNTEER ? "SKIPPED" : "REJECTED";
-            logRows.add(new Object[]{
-                    runId, log.studentId(), log.batch(), log.planId(), log.schoolId(), choiceId,
-                    log.seq(), outcome, log.reasonCode().name(), log.remainBefore()
-            });
-        }
-        batchInsert("INSERT INTO admission_log(run_id, student_id, batch, plan_id, school_id, "
-                        + "choice_id, choice_seq, outcome, reason_code, remain_at) "
-                        + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                logRows);
-
-        List<Object[]> transferRows = new ArrayList<>();
-        for (TransferRecord transfer : state.transferRecords()) {
-            transferRows.add(new Object[]{
-                    runId, transfer.sourceBatch(), 3, transfer.sourcePlanId(),
-                    transfer.targetPlanId(), transfer.qty()
-            });
-        }
-        batchInsert("INSERT INTO transfer_log(run_id, from_batch, to_batch, source_plan_id, "
-                        + "target_plan_id, amount) VALUES (?, ?, ?, ?, ?, ?)",
-                transferRows);
+        writeChunks("""
+                INSERT INTO admission_log(run_id, student_id, batch, plan_id, school_id,
+                    choice_id, choice_seq, outcome, reason_code, remain_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """, logs, row -> {
+            Long choiceId = row.seq() == null || row.schoolId() == null
+                    ? null : choices.get(new ChoiceKey(row.studentId(), row.seq()));
+            String outcome = row.reasonCode() == ReasonCode.ALREADY_ADMITTED
+                    || row.reasonCode() == ReasonCode.NO_VOLUNTEER ? "SKIPPED" : "REJECTED";
+            return new Object[]{
+                    runId, row.studentId(), row.batch(), row.planId(), row.schoolId(), choiceId,
+                    row.seq(), outcome, row.reasonCode().name(), row.remainBefore()
+            };
+        });
+        writeChunks("""
+                INSERT INTO transfer_log(run_id, from_batch, to_batch, source_plan_id,
+                    target_plan_id, amount) VALUES (?, ?, ?, ?, ?, ?)
+                """, transfers, row -> new Object[]{
+                runId, batch, Batch.THIRD.code(), row.sourcePlanId(), row.targetPlanId(), row.qty()
+        });
     }
 
     public void updateRun(long runId, RunStatus status, int currentBatch, Integer reconcileIssueCount,
@@ -405,6 +380,43 @@ public class RunRepository {
                 runId);
     }
 
+    public RunStatisticsView statistics(long runId, String dataVersion) {
+        List<RunStatisticsView.PlanStatistic> plans = jdbc.query("""
+                SELECT p.plan_no, p.batch, hs.school_no, hs.name AS school_name,
+                    (b.initial + b.transferred_in - b.transferred_out) AS effective_quota,
+                    COALESCE(a.admitted_count, 0) AS admitted_count, a.min_score,
+                    s.student_no, last_row.score, last_row.choice_seq, last_row.tie_seq
+                FROM plan_balance b
+                JOIN plan p ON p.id = b.plan_id
+                JOIN school hs ON hs.id = p.school_id
+                LEFT JOIN school js ON js.id = p.junior_school_id
+                LEFT JOIN (
+                    SELECT plan_id, COUNT(*) AS admitted_count, MIN(score) AS min_score, MAX(order_no) AS last_order
+                    FROM admission_result WHERE run_id = ? GROUP BY plan_id
+                ) a ON a.plan_id = p.id
+                LEFT JOIN admission_result last_row ON last_row.run_id = b.run_id
+                    AND last_row.plan_id = p.id AND last_row.order_no = a.last_order
+                LEFT JOIN student s ON s.id = last_row.student_id
+                WHERE b.run_id = ?
+                ORDER BY p.batch, hs.school_no, js.school_no, p.id
+                """, (rs, rowNum) -> {
+            String studentCode = rs.getString("student_no");
+            RunStatisticsView.LastStudent last = studentCode == null ? null
+                    : new RunStatisticsView.LastStudent(studentCode, rs.getInt("score"),
+                            rs.getInt("choice_seq"), rs.getInt("tie_seq"));
+            return new RunStatisticsView.PlanStatistic(
+                    planCode(rs), rs.getString("school_no"), rs.getString("school_name"), rs.getInt("batch"),
+                    rs.getInt("effective_quota"), rs.getInt("admitted_count"), nullableInt(rs, "min_score"), last);
+        }, runId, runId);
+        List<RunStatisticsView.ScoreCount> scores = jdbc.query("""
+                SELECT score, COUNT(*) AS score_count FROM admission_result WHERE run_id = ? GROUP BY score
+                """, (rs, rowNum) -> new RunStatisticsView.ScoreCount(rs.getInt("score"), rs.getLong("score_count")),
+                runId);
+        long totalStudents = jdbc.queryForObject(
+                "SELECT COUNT(*) FROM student WHERE data_version = ?", Long.class, dataVersion);
+        return new RunStatisticsView(totalStudents, plans, scores);
+    }
+
     public List<AdmissionLogView> admissionLogs(long runId, String studentCode) {
         return jdbc.query("""
                 SELECT l.batch, l.choice_seq, s.school_no, l.reason_code, l.remain_at
@@ -458,17 +470,47 @@ public class RunRepository {
                 "SELECT COUNT(*) FROM student WHERE data_version = ?", Long.class, dataVersion);
         long admittedCount = jdbc.queryForObject(
                 "SELECT COUNT(*) FROM admission_result WHERE run_id = ?", Long.class, runId);
-        long filteredTotal = jdbc.queryForObject(
-                "SELECT COUNT(*) " + from + where, Long.class, params.toArray());
+        long filteredTotal;
+        if (!normalizedKeyword.isEmpty()) {
+            filteredTotal = jdbc.queryForObject(
+                    "SELECT COUNT(*) " + from + where, Long.class, params.toArray());
+        } else if ("unadmitted".equals(batch)) {
+            filteredTotal = totalStudents - admittedCount;
+        } else if ("all".equals(batch)) {
+            filteredTotal = totalStudents;
+        } else {
+            filteredTotal = jdbc.queryForObject(
+                    "SELECT COUNT(*) FROM admission_result WHERE run_id = ? AND batch = ?",
+                    Long.class, runId, Integer.parseInt(batch));
+        }
 
-        String select = "SELECT s.student_no, s.name, js.school_no AS junior_no, "
+        String columns = "SELECT s.student_no, s.name, js.school_no AS junior_no, "
                 + "s.total_score, s.tie_seq, ar.batch AS admitted_batch, "
                 + "hs.school_no AS school_no, hs.name AS school_name, p.plan_no AS plan_no, "
-                + "ar.choice_seq AS choice_seq "
-                + from + where + " ORDER BY s.id LIMIT ? OFFSET ?";
-        List<Object> pageParams = new ArrayList<>(params);
-        pageParams.add(size);
-        pageParams.add((long) (page - 1) * size);
+                + "ar.choice_seq AS choice_seq ";
+        long offset = (long) (page - 1) * size;
+        String select;
+        List<Object> pageParams;
+        if (normalizedKeyword.isEmpty() && "all".equals(batch)) {
+            // 先取本页考生，再关联学校、计划和录取结果。
+            select = columns + """
+                    FROM (
+                        SELECT id, student_no, name, junior_school_id, total_score, tie_seq
+                        FROM student WHERE data_version = ? ORDER BY id LIMIT ? OFFSET ?
+                    ) s
+                    JOIN school js ON js.id = s.junior_school_id
+                    LEFT JOIN admission_result ar ON ar.run_id = ? AND ar.student_id = s.id
+                    LEFT JOIN plan p ON p.id = ar.plan_id
+                    LEFT JOIN school hs ON hs.id = ar.school_id
+                    ORDER BY s.id
+                    """;
+            pageParams = List.of(dataVersion, size, offset, runId);
+        } else {
+            select = columns + from + where + " ORDER BY s.id LIMIT ? OFFSET ?";
+            pageParams = new ArrayList<>(params);
+            pageParams.add(size);
+            pageParams.add(offset);
+        }
         List<StudentStatusView> content = jdbc.query(select, (rs, rowNum) -> {
             Integer admittedBatch = nullableInt(rs, "admitted_batch");
             return new StudentStatusView(
@@ -505,28 +547,20 @@ public class RunRepository {
                 runId);
     }
 
-    private Map<ChoiceKey, Long> choiceIds(String dataVersion) {
+    private Map<ChoiceKey, Long> choiceIds(String dataVersion, int batch) {
         Map<ChoiceKey, Long> result = new HashMap<>();
-        jdbc.query("SELECT id, student_id, batch, seq FROM choice WHERE data_version = ?",
+        jdbc.query("SELECT id, student_id, seq FROM choice WHERE data_version = ? AND batch = ?",
                 rs -> {
-                    result.put(new ChoiceKey(rs.getLong("student_id"), rs.getInt("batch"), rs.getInt("seq")),
-                            rs.getLong("id"));
-                }, dataVersion);
+                    result.put(new ChoiceKey(rs.getLong("student_id"), rs.getInt("seq")), rs.getLong("id"));
+                },
+                dataVersion, batch);
         return result;
     }
 
-    private Map<Long, Long> planSchools(String dataVersion) {
-        Map<Long, Long> result = new HashMap<>();
-        jdbc.query("SELECT id, school_id FROM plan WHERE data_version = ?",
-                rs -> {
-                    result.put(rs.getLong("id"), rs.getLong("school_id"));
-                }, dataVersion);
-        return result;
-    }
-
-    private void batchInsert(String sql, List<Object[]> rows) {
+    private <T> void writeChunks(String sql, List<T> rows, Function<T, Object[]> arguments) {
         for (int start = 0; start < rows.size(); start += INSERT_CHUNK) {
-            jdbc.batchUpdate(sql, rows.subList(start, Math.min(start + INSERT_CHUNK, rows.size())));
+            int end = Math.min(start + INSERT_CHUNK, rows.size());
+            jdbc.batchUpdate(sql, rows.subList(start, end).stream().map(arguments).toList());
         }
     }
 
@@ -590,6 +624,6 @@ public class RunRepository {
     public record BatchProgress(int batch, String status, boolean transferDone) {
     }
 
-    private record ChoiceKey(long studentId, int batch, int seq) {
+    private record ChoiceKey(long studentId, int seq) {
     }
 }

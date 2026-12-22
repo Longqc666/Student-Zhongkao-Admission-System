@@ -10,7 +10,13 @@ export interface PlanStat {
   /** 最低录取分；无人录取时为空，界面必须显示"无"。 */
   minScore: number | null
   /** 末位考生 = 按本计划录取顺序最后一位；无人录取时为空。 */
-  lastStudent: AdmissionView | null
+  lastStudent: Pick<AdmissionView, 'studentCode' | 'score' | 'seq' | 'tieNo'> | null
+}
+
+export interface RunStatistics {
+  totalStudents: number
+  plans: PlanStat[]
+  scores: Array<{ score: number; count: number }>
 }
 
 export interface DistributionBand {
@@ -115,8 +121,23 @@ export function summarize(
     }
   })
 
-  const totalQuota = plans.reduce((sum, plan) => sum + plan.quota, 0)
   const admittedCount = new Set(admissions.map((admission) => admission.studentId)).size
+  return makeSummary(plans, admittedCount, totalStudents, distribution(admissions.map((a) => a.score), g1, delta, l))
+}
+
+export function summarizeStatistics(statistics: RunStatistics, g1: number, delta: number, l: number): RunSummary {
+  const admittedCount = statistics.scores.reduce((sum, row) => sum + row.count, 0)
+  const bands = distributionCounts(statistics.scores, g1, delta, l)
+  return makeSummary(statistics.plans, admittedCount, statistics.totalStudents, bands)
+}
+
+function makeSummary(
+  plans: PlanStat[],
+  admittedCount: number,
+  totalStudents: number | null,
+  bands: DistributionBand[],
+): RunSummary {
+  const totalQuota = plans.reduce((sum, plan) => sum + plan.quota, 0)
   const remainingQuota = Math.max(totalQuota - admittedCount, 0)
 
   return {
@@ -129,7 +150,7 @@ export function summarize(
     completionRate: totalQuota === 0 ? null : admittedCount / totalQuota,
     plans,
     schools: summarizeSchools(plans),
-    distribution: distribution(admissions.map((a) => a.score), g1, delta, l),
+    distribution: bands,
   }
 }
 
@@ -142,6 +163,15 @@ export function summarize(
  */
 export function distribution(
   scores: readonly number[],
+  g1: number,
+  delta: number,
+  l: number,
+): DistributionBand[] {
+  return distributionCounts(scores.map((score) => ({ score, count: 1 })), g1, delta, l)
+}
+
+function distributionCounts(
+  scores: readonly { score: number; count: number }[],
   g1: number,
   delta: number,
   l: number,
@@ -166,9 +196,9 @@ export function distribution(
   const result: DistributionBand[] = bands.map(({ label, count }) => ({ label, count }))
   result.push({ label: `低于 ${l}`, count: 0 })
 
-  for (const score of scores) {
+  for (const { score, count } of scores) {
     if (score < l) {
-      result[result.length - 1].count += 1
+      result[result.length - 1].count += count
       continue
     }
     let target = 0
@@ -178,7 +208,7 @@ export function distribution(
         break
       }
     }
-    result[target].count += 1
+    result[target].count += count
   }
   return result
 }

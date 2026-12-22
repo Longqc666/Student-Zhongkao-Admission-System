@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { AdmissionView, BalanceView } from './types/api'
-import { distribution, formatRate, summarize, summarizeSchools } from './stats'
+import { distribution, formatRate, summarize, summarizeSchools, summarizeStatistics } from './stats'
 
 const admission = (over: Partial<AdmissionView>): AdmissionView => ({
   studentId: 1,
@@ -200,5 +200,25 @@ describe('summarizeSchools', () => {
     }]
     const schools = summarizeSchools(plans)
     expect(schools[0].completionRate).toBeNull()
+  })
+})
+describe('database statistics', () => {
+  it('places every recorded student in the right band using the score counts', () => {
+    const summary = summarizeStatistics({
+      totalStudents: 10,
+      plans: [{
+        planCode: 'P3', schoolCode: 'H-01', schoolName: '示例高中', batch: 3,
+        quota: 7, admittedCount: 6, minScore: 645,
+        lastStudent: { studentCode: 'C11', score: 675, seq: 2, tieNo: 1 },
+      }],
+      scores: [{ score: 720, count: 3 }, { score: 675, count: 2 }, { score: 645, count: 1 }],
+    }, 720, 40, 600)
+
+    expect(summary.admittedCount).toBe(6)
+    expect(summary.unadmittedCount).toBe(4)
+    expect(summary.remainingQuota).toBe(1)
+    expect(summary.distribution.map((band) => band.count)).toEqual([3, 0, 3, 0, 0])
+    expect(summary.plans[0].minScore).toBe(645)
+    expect(summary.plans[0].lastStudent?.score).toBe(675)
   })
 })

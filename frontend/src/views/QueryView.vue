@@ -1,11 +1,15 @@
 <script setup lang="ts">
 // 4.6 结果查询：按运行查全部考生（含未录取）的结果；未录取者可展开查看志愿处理与落选原因。
 // 大数据量下筛选、分页和计数都在后端完成，前端只获取当前页（默认 50 条），不再一次性加载 15 万条。
-import { computed, onBeforeUnmount, ref } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import { runs } from '../api/runs'
 import type { AdmissionLogView, StudentStatusView } from '../types/api'
 
-const pageSize = 50
+const pageSize = ref(50)
+const appliedPageSize = ref(50)
+const tableRegion = ref<HTMLElement | null>(null)
+const route = useRoute()
 const runCode = ref(localStorage.getItem('zk.runCode') ?? '')
 const keyword = ref('')
 const batchFilter = ref<'all' | '1' | '2' | '3' | '4' | 'unadmitted'>('all')
@@ -27,8 +31,11 @@ const filteredTotal = ref(0)
 const logsByStudent = ref<Record<string, AdmissionLogView[]>>({})
 const logsLoading = ref<Record<string, boolean>>({})
 const expanded = ref<Record<string, boolean>>({})
+const expandingPage = ref(false)
 
 let requestSeq = 0
+let logEpoch = 0
+let pageRequest: AbortController | undefined
 let keywordTimer: ReturnType<typeof setTimeout> | undefined
 
 const reasonLabel: Record<string, string> = {
@@ -41,7 +48,7 @@ const reasonLabel: Record<string, string> = {
   INVALID_CHOICE: '志愿无效',
 }
 
-const pageCount = computed(() => Math.max(1, Math.ceil(filteredTotal.value / pageSize)))
+const pageCount = computed(() => Math.max(1, Math.ceil(filteredTotal.value / appliedPageSize.value)))
 const pageUnadmittedCount = computed(() => students.value.filter((item) => !item.admitted).length)
 const exportUrl = computed(() => `/api/v1/runs/${encodeURIComponent(loadedCode.value)}/admissions/export`)
 
@@ -50,6 +57,8 @@ function reasonText(code: string): string {
 }
 
 function clearLogs() {
+  logEpoch++
+  expandingPage.value = false
   logsByStudent.value = {}
   logsLoading.value = {}
   expanded.value = {}
@@ -57,16 +66,23 @@ function clearLogs() {
 
 async function fetchPage(code: string, targetPage: number) {
   const requestId = ++requestSeq
+  pageRequest?.abort()
+  const request = new AbortController()
+  pageRequest = request
   pageLoading.value = true
+  error.value = ''
+  clearLogs()
   try {
     const response = await runs.studentsPage(code, {
       page: targetPage,
-      size: pageSize,
+      size: pageSize.value,
       keyword: keyword.value.trim(),
       batch: batchFilter.value,
-    })
+    }, request.signal)
     if (requestId !== requestSeq) return
+    tableRegion.value?.scrollTo({ top: 0 })
     students.value = response.content
+    appliedPageSize.value = response.size
     page.value = response.page
     filteredTotal.value = response.filteredTotal
     totalStudents.value = response.totalStudents
@@ -84,8 +100,9 @@ async function fetchPage(code: string, targetPage: number) {
   }
 }
 
-async function load() {
-  const code = runCode.value.trim()
+async function load(fromRoute?: string) {
+  if (loading.value && !fromRoute) return
+  const code = fromRoute ?? runCode.value.trim()
   if (!code) {
     error.value = '请先填写运行编号。'
     return
@@ -95,16 +112,16 @@ async function load() {
     keywordTimer = undefined
   }
   loading.value = true
+  const nextRequest = requestSeq + 1
   loaded.value = false
   error.value = ''
   keyword.value = ''
   batchFilter.value = 'all'
   page.value = 1
-  clearLogs()
   try {
     await fetchPage(code, 1)
   } finally {
-    loading.value = false
+    if (requestSeq === nextRequest) loading.value = false
   }
 }
 
@@ -113,26 +130,33 @@ function onKeywordInput() {
   if (keywordTimer !== undefined) clearTimeout(keywordTimer)
   keywordTimer = setTimeout(() => {
     keywordTimer = undefined
-    page.value = 1
     void fetchPage(loadedCode.value, 1)
   }, 300)
 }
 
-function onBatchChange() {
+function applyFilters() {
   if (!loaded.value) return
   if (keywordTimer !== undefined) {
     clearTimeout(keywordTimer)
     keywordTimer = undefined
   }
-  page.value = 1
   void fetchPage(loadedCode.value, 1)
 }
 
+function resetFilters() {
+  keyword.value = ''
+  batchFilter.value = 'all'
+  applyFilters()
+}
+
 function goPage(target: number) {
-  if (!loaded.value) return
+  if (!loaded.value || pageLoading.value) return
+  if (keywordTimer !== undefined) {
+    applyFilters()
+    return
+  }
   const next = Math.min(pageCount.value, Math.max(1, Math.floor(target)))
   if (next === page.value) return
-  page.value = next
   void fetchPage(loadedCode.value, next)
 }
 
@@ -145,14 +169,17 @@ function jump() {
 
 async function loadLogs(studentCode: string) {
   if (logsLoading.value[studentCode]) return
+  const epoch = logEpoch
   logsLoading.value[studentCode] = true
   try {
-    logsByStudent.value[studentCode] = await runs.admissionLogs(loadedCode.value, studentCode)
+    const logs = await runs.admissionLogs(loadedCode.value, studentCode)
+    if (epoch !== logEpoch) return
+    logsByStudent.value[studentCode] = logs
     expanded.value[studentCode] = true
   } catch (cause) {
-    error.value = cause instanceof Error ? cause.message : String(cause)
+    if (epoch === logEpoch) error.value = cause instanceof Error ? cause.message : String(cause)
   } finally {
-    logsLoading.value[studentCode] = false
+    if (epoch === logEpoch) logsLoading.value[studentCode] = false
   }
 }
 
@@ -168,15 +195,30 @@ async function toggleLogs(studentCode: string) {
   }
 }
 
-// 只展开当前页的未录取考生，避免一次发出数万个请求。
 async function loadPageUnadmitted() {
-  const pending = students.value.filter((item) => !item.admitted && !logsByStudent.value[item.studentCode])
-  await Promise.all(pending.map((item) => loadLogs(item.studentCode)))
+  const epoch = logEpoch
+  expandingPage.value = true
+  const pending = students.value.filter((item) => !item.admitted)
+  for (let i = 0; i < pending.length && epoch === logEpoch; i += 5) {
+    await Promise.all(pending.slice(i, i + 5).map(({ studentCode }) => {
+      if (!logsByStudent.value[studentCode]) return loadLogs(studentCode)
+      expanded.value[studentCode] = true
+    }))
+  }
+  if (epoch === logEpoch) expandingPage.value = false
 }
 
 onBeforeUnmount(() => {
   if (keywordTimer !== undefined) clearTimeout(keywordTimer)
+  requestSeq++
+  pageRequest?.abort()
+  logEpoch++
 })
+watch(() => route.name === 'query' ? route.query.run : null, (code) => {
+  if (typeof code !== 'string' || !code) return
+  runCode.value = code
+  void load(code)
+}, { immediate: true })
 </script>
 
 <template>
@@ -185,8 +227,8 @@ onBeforeUnmount(() => {
 
     <div class="toolbar">
       <label for="query-run">运行编号</label>
-      <input id="query-run" v-model="runCode" placeholder="例如 5" @keyup.enter="load">
-      <button type="button" :disabled="loading" @click="load">
+      <input id="query-run" v-model="runCode" placeholder="例如 5" @keyup.enter="load()">
+      <button type="button" :disabled="loading" @click="load()">
         {{ loading ? '正在读取…' : '加载考生名单' }}
       </button>
     </div>
@@ -195,15 +237,17 @@ onBeforeUnmount(() => {
     <p v-if="loaded && totalStudents === 0" class="muted">该运行没有考生。</p>
 
     <template v-if="loaded && totalStudents > 0">
-      <p class="summary">
-        共 {{ totalStudents }} 人 · 已录取 {{ admittedCount }} 人 · 未录取 {{ unadmittedCount }} 人
-      </p>
+      <dl class="metrics">
+        <div><dt>考生总数</dt><dd>{{ totalStudents.toLocaleString('zh-CN') }}</dd></div>
+        <div><dt>已录取</dt><dd>{{ admittedCount.toLocaleString('zh-CN') }}</dd></div>
+        <div><dt>未录取</dt><dd>{{ unadmittedCount.toLocaleString('zh-CN') }}</dd></div>
+      </dl>
 
-      <div class="toolbar">
-        <label for="query-keyword">筛选</label>
-        <input id="query-keyword" v-model="keyword" placeholder="考生编号、姓名、初中、学校或计划编号" @input="onKeywordInput">
+      <div class="toolbar filter-bar">
+        <label for="query-keyword">搜索考生</label>
+        <input id="query-keyword" v-model="keyword" type="search" placeholder="编号、姓名、学校或计划" @input="onKeywordInput" @keyup.enter="applyFilters">
         <label for="query-batch">批次</label>
-        <select id="query-batch" v-model="batchFilter" @change="onBatchChange">
+        <select id="query-batch" v-model="batchFilter" @change="applyFilters">
           <option value="all">全部</option>
           <option value="1">第 1 批录取</option>
           <option value="2">第 2 批录取</option>
@@ -211,14 +255,23 @@ onBeforeUnmount(() => {
           <option value="4">第 4 批录取</option>
           <option value="unadmitted">未录取</option>
         </select>
-        <span class="muted">筛选后 {{ filteredTotal }} 条</span>
-        <button type="button" :disabled="!pageUnadmittedCount || pageLoading" @click="loadPageUnadmitted">展开本页未录取原因</button>
-        <a class="export" :href="exportUrl" download>导出录取明细 CSV</a>
+        <button type="button" class="button-secondary" :disabled="!keyword && batchFilter === 'all'" @click="resetFilters">清除筛选</button>
+        <a class="button-secondary export" :href="exportUrl" download>导出全部录取明细 CSV</a>
       </div>
 
-      <p v-if="pageLoading" class="muted" role="status">正在加载…</p>
-      <p v-else-if="!students.length" class="muted">没有符合条件的考生。</p>
-      <div v-else class="table-container">
+      <div class="table-tools">
+        <span class="muted" role="status">{{ pageLoading ? '正在更新名单…' : `筛选结果 ${filteredTotal.toLocaleString('zh-CN')} 条` }}</span>
+        <button
+          type="button" class="button-secondary"
+          :disabled="!pageUnadmittedCount || pageLoading || expandingPage"
+          @click="loadPageUnadmitted"
+        >{{ expandingPage ? '正在读取未录取原因…' : '展开本页未录取原因' }}</button>
+      </div>
+      <p v-if="!pageLoading && !students.length && !error" class="empty-state">没有符合条件的考生。</p>
+      <div
+        v-if="students.length" ref="tableRegion" class="table-container"
+        :aria-busy="pageLoading" tabindex="0" role="region" aria-label="考生录取结果"
+      >
         <table>
           <caption class="visually-hidden">考生录取结果与未录取原因</caption>
           <thead>
@@ -256,7 +309,8 @@ onBeforeUnmount(() => {
                     v-if="!item.admitted"
                     type="button"
                     class="link"
-                    :disabled="logsLoading[item.studentCode]"
+                    :disabled="pageLoading || logsLoading[item.studentCode]"
+                    :aria-expanded="!!expanded[item.studentCode]"
                     @click="toggleLogs(item.studentCode)"
                   >
                     {{ expanded[item.studentCode] ? '收起' : logsLoading[item.studentCode] ? '加载中…' : '查看原因' }}
@@ -297,16 +351,21 @@ onBeforeUnmount(() => {
         </table>
       </div>
 
-      <nav v-if="filteredTotal > 0" class="pager" aria-label="考生分页">
+      <nav class="table-pager" aria-label="考生分页">
         <button type="button" :disabled="page <= 1 || pageLoading" @click="goPage(page - 1)">上一页</button>
-        <span>第 {{ page }} / {{ pageCount }} 页 · 每页 {{ pageSize }} 条，共 {{ filteredTotal }} 条</span>
+        <span>第 {{ page }} / {{ pageCount }} 页</span>
         <button type="button" :disabled="page >= pageCount || pageLoading" @click="goPage(page + 1)">下一页</button>
-        <label for="query-jump">跳至</label>
+        <label for="query-size">每页</label>
+        <select id="query-size" v-model.number="pageSize" @change="applyFilters">
+          <option :value="25">25 条</option>
+          <option :value="50">50 条</option>
+          <option :value="100">100 条</option>
+        </select>
+        <label for="query-jump">跳至页码</label>
         <input
           id="query-jump" v-model="jumpPage" type="number"
           :min="1" :max="pageCount" @keyup.enter="jump"
         >
-        <label for="query-jump">页</label>
         <button type="button" :disabled="pageLoading" @click="jump">跳转</button>
       </nav>
     </template>
@@ -314,29 +373,18 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-.card { background: #fff; border: 1px solid #e5e7eb; border-radius: 10px; padding: 18px 20px; }
-h2 { margin: 0 0 14px; font-size: 18px; }
-.toolbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 14px; }
-.toolbar input { padding: 6px 10px; border: 1px solid #cbd5e1; border-radius: 6px; font: inherit; min-width: 220px; }
-.toolbar button { padding: 6px 12px; border: 1px solid #cbd5e1; border-radius: 6px; background: #e0eaff; color: #1e3a8a; font: inherit; cursor: pointer; }
-.toolbar button:disabled, .pager button:disabled { opacity: 0.45; cursor: default; }
-.toolbar select { padding: 6px 8px; border: 1px solid #cbd5e1; border-radius: 6px; font: inherit; }
-.summary { margin: 0 0 8px; color: #334155; }
-.export { padding: 4px 10px; border: 1px solid #cbd5e1; border-radius: 6px; background: #e0eaff; color: #1e3a8a; text-decoration: none; }
-.pager { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 14px; }
-.pager button { padding: 6px 12px; border: 1px solid #cbd5e1; border-radius: 6px; background: #e0eaff; color: #1e3a8a; font: inherit; cursor: pointer; }
-.pager input { padding: 6px 10px; border: 1px solid #cbd5e1; border-radius: 6px; font: inherit; width: 80px; }
-.table-container { overflow: auto; }
-table { width: 100%; border-collapse: collapse; font-size: 14px; }
-th, td { padding: 8px 8px; border-bottom: 1px solid #e2e8f0; text-align: left; white-space: nowrap; }
-.badge { padding: 2px 8px; border-radius: 999px; background: #fee2e2; color: #991b1b; font-size: 13px; }
+.toolbar input { width: min(100%, 16rem); }
+.table-tools { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; margin: 12px 0 8px; }
+.export { margin-inline-start: auto; }
+.table-pager input { width: 5rem; }
+.badge { display: inline-block; padding: 3px 9px; border-radius: 999px; background: #eef2f7; color: #334155; font-size: 13px; }
 .badge.ok { background: #dcfce7; color: #166534; }
-.unadmitted { background: #fff7f7; }
-.detail-row td { background: #f8fafc; white-space: normal; }
-.logs { margin-top: 6px; }
+.table-container > table > tbody > .detail-row > td { background: #f0f5fc; white-space: normal; }
 .logs caption { text-align: left; font-weight: 600; padding: 4px 0; }
-.link { padding: 2px 8px; border: 1px solid #cbd5e1; border-radius: 6px; background: #e0eaff; color: #1e3a8a; font: inherit; cursor: pointer; }
-.error { color: #991b1b; }
-.muted { color: #475569; }
-.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.link { padding: 3px 8px; background: transparent; color: #1d4ed8; }
+.link:hover:not(:disabled) { background: #dceafe; }
+.link:disabled { background: transparent; color: #64748b; }
+@media (max-width: 640px) {
+  .export { margin-inline-start: 0; }
+}
 </style>
